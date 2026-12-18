@@ -4,6 +4,18 @@
 
 ***
 
+### Screenshots
+
+**Deck Building Menu** showing `Road Tile`, `Landscape Tile`, `Cluster Tile`, `L2..L5`, and `Special Tile 1` (hovered with its right-side tooltip), along with horizontal scrollbars and right-margin `<` / `>` paddle controls on Rows 2 and 3 plus the independent inline bottom scrollbar beneath Row 4A beside the four Golden cards:
+
+![Deck Building Menu with monochrome placeholder cards and horizontal scrollbars](docs/screenshots/deck_building_menu.png)
+
+**Expedition Map** showing `Landscape Tile` (`L`), `Road Tile` adapting automatically to horizontal and corner orientations, a standalone `Cluster Tile`, the combined `3x3` `Mega Feature` monolith (hovered with its tooltip and `+150` Max HP reflected in the health bar), and placeholder cards in hand:
+
+![Expedition map showing Landscape Tile, oriented Road Tiles, Cluster Tile, and combined 3x3 Mega Feature](docs/screenshots/expedition_placeholders.png)
+
+***
+
 ### Included Placeholder Templates (`card_index = 65..74`)
 
 Each placeholder card uses high-contrast black-and-white pixel art and explicit label text so mod authors can inspect card placement, sprite origins, orientation frames, adjacency triggers, and menu scrolling at a glance before substituting real artwork and gameplay effects.
@@ -80,6 +92,7 @@ To replace the placeholder cards or register new ones, inspect `g_CustomCards[]`
 - [`src/main.cpp`](src/main.cpp): Card registry, batched sprite merging, 12 GML script detours, the `YYError_ShowDialog` pre-crash logger, 5-row Deck Building Menu scrollbars, and `3x3` Mega Feature detection and rendering.
 - [`generate_assets.py`](generate_assets.py): Dependency-free pure-Python RGBA PNG generator emitting all `48` monochrome assets into [`assets/`](assets/).
 - [`build.ps1`](build.ps1): Portable Zig build script targeting 32-bit x86 Windows.
+- [`docs/screenshots/`](docs/screenshots/): In-game verification screenshots of the Deck Building Menu scrollbars and expedition placeholder tiles embedded in this README and the session log.
 - [`docs/temp/LOOP HERO MODDING - SESSION 1.md`](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%201.md): Full chronological engineering session log covering every prototype, engine disassembly finding, crash investigation, and fix from initial reconnaissance through final in-game verification.
 - [`docs/temp/CALLBACKCORE_AND_LOADER_NOTES.md`](docs/temp/CALLBACKCORE_AND_LOADER_NOTES.md): Separate notes covering suggested future improvements for the third-party `LoopHeroCallbackCore`, `LH_AssetLoader`, and `YYToolkit` ecosystem, kept distinct from `CustomCardMod` itself.
 
