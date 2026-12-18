@@ -94,7 +94,6 @@ To replace the placeholder cards or register new ones, inspect `g_CustomCards[]`
 - [`build.ps1`](build.ps1): Portable Zig build script targeting 32-bit x86 Windows.
 - [`docs/screenshots/`](docs/screenshots/): In-game verification screenshots of the Deck Building Menu scrollbars and expedition placeholder tiles embedded in this README and the session log.
 - [`docs/temp/LOOP HERO MODDING - SESSION 1.md`](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%201.md): Full chronological engineering session log covering every prototype, engine disassembly finding, crash investigation, and fix from initial reconnaissance through final in-game verification.
-- [`docs/temp/CALLBACKCORE_AND_LOADER_NOTES.md`](docs/temp/CALLBACKCORE_AND_LOADER_NOTES.md): Separate notes covering suggested future improvements for the third-party `LoopHeroCallbackCore`, `LH_AssetLoader`, and `YYToolkit` ecosystem, kept distinct from `CustomCardMod` itself.
 
 ***
 
