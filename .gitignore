@@ -1,0 +1,21 @@
+# Keep compiled binaries out of Git (distribute LH_CustomCard.dll via GitHub Releases;
+# a prebuilt local copy may still sit inside build/ when sharing the folder directly).
+build/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Debug symbols and intermediate compiler artifacts
+*.pdb
+*.lib
+*.obj
+*.o
+
+# Runtime logs and generated user settings
+*.log
+config.ini
+
+# OS metadata
+.DS_Store
+Thumbs.db

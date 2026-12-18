@@ -1,0 +1,24 @@
+$ErrorActionPreference = "Stop"
+
+$Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$BuildDir = Join-Path $Root "build"
+$OutDll = Join-Path $BuildDir "LH_CustomCard.dll"
+$Src = Join-Path $Root "src\main.cpp"
+
+New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
+
+$Zig = Get-Command zig -ErrorAction SilentlyContinue
+if (-not $Zig) {
+    $Fallback = Join-Path $env:LOCALAPPDATA "Programs\zig\zig.exe"
+    if (Test-Path $Fallback) { $ZigExe = $Fallback } else { throw "zig not found" }
+} else {
+    $ZigExe = $Zig.Source
+}
+
+Write-Host "Building $OutDll using $ZigExe..."
+& $ZigExe c++ -target x86-windows-gnu -shared -O2 -std=c++20 -o $OutDll $Src
+if ($LASTEXITCODE -ne 0) {
+    throw "Build failed with exit code $LASTEXITCODE"
+}
+
+Write-Host "Build succeeded: $OutDll ($((Get-Item $OutDll).Length) bytes)"
