@@ -1,0 +1,17 @@
+{
+    "key": "SpecialTile1",
+    "category": "special",
+    "deck_weight": 2,
+    "name": "Special Tile 1",
+    "flavor": "Stress-test placeholder Special card (S1).",
+    "effects_text": [
+        "• [Placeholder] +6 max HP."
+    ],
+    "sprites": {
+        "face": "spec1_card_face.png",
+        "land": "spec1_land.png"
+    },
+    "effects": {
+        "max_hp": 6
+    }
+}

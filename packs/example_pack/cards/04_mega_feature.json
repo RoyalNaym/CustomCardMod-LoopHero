@@ -1,0 +1,22 @@
+{
+    "key": "MegaFeature",
+    "category": "landscape",
+    "deck_weight": 0,
+    "transformed_only": true,
+    "name": "Mega Feature",
+    "flavor": "Placeholder 3x3 large feature formed from 9 Cluster Tiles.",
+    "effects_text": [
+        "• [Placeholder] +150 max HP.",
+        "• +10 pure damage.",
+        "• Heals 12 HP at the start of each day."
+    ],
+    "sprites": {
+        "face": "mega_card_face.png",
+        "mega_normal": "mega_feature_9frames.png"
+    },
+    "effects": {
+        "max_hp": 150,
+        "pure_damage": 10,
+        "daily_heal": 12
+    }
+}

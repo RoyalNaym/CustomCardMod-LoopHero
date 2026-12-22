@@ -1,0 +1,28 @@
+{
+    "key": "SpawnerTile",
+    "category": "roadside",
+    "deck_weight": 4,
+    "hotkey": "F11",
+    "name": "Spawner Tile",
+    "flavor": "Placeholder description for a Roadside custom enemy spawner.",
+    "effects_text": [
+        "• [Placeholder] Spawns a Placeholder Fiend on an adjacent road tile on placement and once a day.",
+        "• [Placeholder] Replaces the battle backdrop on adjacent road tiles."
+    ],
+    "sprites": {
+        "face": "spawner_card_face.png",
+        "land": "spawner_land.png",
+        "battle_backdrop": "spawner_battle_backdrop.png"
+    },
+    "effects": {
+        "battle_backdrop_adjacent": true,
+        "spawn_enemy": {
+            "enemy_key": "PlaceholderFiend",
+            "interval_days": 1,
+            "chance": 1.0,
+            "max_per_tile": 4,
+            "spawn_on_place": true,
+            "on_adjacent_road": true
+        }
+    }
+}

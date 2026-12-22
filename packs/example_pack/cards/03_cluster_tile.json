@@ -1,0 +1,22 @@
+{
+    "key": "ClusterTile",
+    "category": "landscape",
+    "deck_weight": 10,
+    "hotkey": "F8",
+    "name": "Cluster Tile",
+    "flavor": "Placeholder Landscape card that combines in a 3x3 square.",
+    "effects_text": [
+        "• +5 max HP.",
+        "• Surround 1 with 8 more Cluster Tiles (3x3) to form a Mega Feature."
+    ],
+    "sprites": {
+        "face": "cluster_card_face.png",
+        "land": "cluster_land.png"
+    },
+    "effects": {
+        "max_hp": 5,
+        "cluster_3x3": {
+            "result_key": "MegaFeature"
+        }
+    }
+}

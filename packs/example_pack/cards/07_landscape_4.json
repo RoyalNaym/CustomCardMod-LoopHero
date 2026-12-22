@@ -1,0 +1,17 @@
+{
+    "key": "Landscape4",
+    "category": "landscape",
+    "deck_weight": 3,
+    "name": "Landscape 4",
+    "flavor": "Stress-test placeholder Landscape card (L4).",
+    "effects_text": [
+        "• [Placeholder] +4 max HP."
+    ],
+    "sprites": {
+        "face": "land4_card_face.png",
+        "land": "land4_land.png"
+    },
+    "effects": {
+        "max_hp": 4
+    }
+}

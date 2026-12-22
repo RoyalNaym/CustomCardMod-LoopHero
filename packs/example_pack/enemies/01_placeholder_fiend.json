@@ -1,0 +1,35 @@
+{
+    "key": "PlaceholderFiend",
+    "name": "Placeholder Fiend",
+    "types": ["undead", "soul"],
+    "stats": {
+        "hp": 10,
+        "damage": 2.2,
+        "defense": 0,
+        "attack_speed": 0.45,
+        "evasion": 0,
+        "regen": 0,
+        "magic_hp": 0,
+        "counter": 0,
+        "crit_chance": 0,
+        "crit_damage": 0,
+        "vamp_heal_percent": 0,
+        "xp": 12
+    },
+    "loot": {
+        "item_chance": 40,
+        "min_items": 1,
+        "max_items": 2,
+        "bonus_level": 0,
+        "tier": 1
+    },
+    "traits": [],
+    "sprites": {
+        "map_icon": "enemy_placeholder_map.png",
+        "idle": "enemy_placeholder_idle.png",
+        "charge": "enemy_placeholder_charge.png",
+        "attack": "enemy_placeholder_attack.png",
+        "hurt": "enemy_placeholder_hurt.png",
+        "death": "enemy_placeholder_death.png"
+    }
+}

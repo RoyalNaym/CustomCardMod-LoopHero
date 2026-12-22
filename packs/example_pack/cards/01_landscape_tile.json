@@ -1,0 +1,26 @@
+{
+    "key": "LandscapeTile",
+    "category": "landscape",
+    "deck_weight": 6,
+    "hotkey": "F6",
+    "name": "Landscape Tile",
+    "flavor": "Placeholder description for a custom Landscape tile.",
+    "effects_text": [
+        "• [Placeholder] +10 max HP.",
+        "• [Placeholder] +1 pure damage.",
+        "• [Placeholder] Heals 2 HP each day.",
+        "• [Placeholder] Doubled per adjacent River."
+    ],
+    "sprites": {
+        "face": "landscape_card_face.png",
+        "land": "landscape_land.png",
+        "battle_backdrop": "landscape_battle_backdrop.png"
+    },
+    "effects": {
+        "max_hp": 10,
+        "pure_damage": 1,
+        "daily_heal": 2,
+        "river_doubling": true,
+        "battle_backdrop_adjacent": true
+    }
+}

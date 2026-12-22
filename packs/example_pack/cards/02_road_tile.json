@@ -1,0 +1,29 @@
+{
+    "key": "RoadTile",
+    "category": "road",
+    "deck_weight": 5,
+    "hotkey": "F7",
+    "name": "Road Tile",
+    "flavor": "Placeholder description for a custom Road tile.",
+    "effects_text": [
+        "• [Placeholder] Heals 10 HP when passing through.",
+        "• [Placeholder] Slows enemies' attack speed by 2%.",
+        "• [Placeholder] +1 XP per defeated enemy.",
+        "• [Placeholder] Heals 2 HP daily next to River/Landscape."
+    ],
+    "sprites": {
+        "face": "road_card_face.png",
+        "road_normal": "road_tile_6frames.png",
+        "battle_backdrop": "road_battle_backdrop.png"
+    },
+    "effects": {
+        "enemy_slow": 0.02,
+        "xp_bonus": 1,
+        "pass_heal": 10,
+        "daily_adjacent_heal": {
+            "amount": 2,
+            "neighbor_ids": [18],
+            "neighbor_keys": ["LandscapeTile"]
+        }
+    }
+}

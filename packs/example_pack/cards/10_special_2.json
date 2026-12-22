@@ -1,0 +1,17 @@
+{
+    "key": "SpecialTile2",
+    "category": "special",
+    "deck_weight": 2,
+    "name": "Special Tile 2",
+    "flavor": "Stress-test placeholder Special card (S2).",
+    "effects_text": [
+        "• [Placeholder] +6 max HP."
+    ],
+    "sprites": {
+        "face": "spec2_card_face.png",
+        "land": "spec2_land.png"
+    },
+    "effects": {
+        "max_hp": 6
+    }
+}

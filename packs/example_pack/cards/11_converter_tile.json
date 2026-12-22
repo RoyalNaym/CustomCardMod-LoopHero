@@ -1,0 +1,26 @@
+{
+    "key": "ConverterTile",
+    "category": "special",
+    "deck_weight": 5,
+    "hotkey": "F9",
+    "name": "Converter Tile",
+    "flavor": "Placeholder description for a tile that converts adjacent occupied tiles on placement.",
+    "effects_text": [
+        "• [Placeholder] +10 max HP.",
+        "• [Placeholder] On placement, turns adjacent occupied tiles into Converted Tiles.",
+        "• [Placeholder] Uses a road variant when converting occupied road tiles."
+    ],
+    "sprites": {
+        "face": "converter_card_face.png",
+        "land": "converter_land.png"
+    },
+    "effects": {
+        "max_hp": 10,
+        "on_place_convert_adjacent": {
+            "result_key": "ConvertedTile",
+            "include_diagonals": false,
+            "include_road": true,
+            "occupied_only": true
+        }
+    }
+}

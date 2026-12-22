@@ -1,0 +1,17 @@
+{
+    "key": "Landscape3",
+    "category": "landscape",
+    "deck_weight": 3,
+    "name": "Landscape 3",
+    "flavor": "Stress-test placeholder Landscape card (L3).",
+    "effects_text": [
+        "• [Placeholder] +4 max HP."
+    ],
+    "sprites": {
+        "face": "land3_card_face.png",
+        "land": "land3_land.png"
+    },
+    "effects": {
+        "max_hp": 4
+    }
+}

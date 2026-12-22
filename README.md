@@ -1,102 +1,168 @@
 # CustomCardMod (`LH_CustomCard.dll`)
 
-`CustomCardMod` is a non-destructive C++ plugin template for **Loop Hero (`1.155`)**, built on top of **YYToolkit** and **LoopHeroCallbackCore**. Because Loop Hero compiles its GML scripts ahead of time into 32-bit x86 machine code through GameMaker Studio 2 YYC, patching game logic in memory rather than editing binaries offers a clean path forward. The plugin loads alongside existing mods inside the `autoexec\` folder and adds `10` monochrome placeholder cards, horizontal scrollbars across all five Deck Building Menu rows, native expedition draw-bag seeding, and a `3x3` combinable Landscape structure (`Cluster Tile` forming into `Mega Feature`) without touching `Loop Hero.exe`, `data.win`, `variables.ini`, localization files, or player save files.
+`CustomCardMod` is a custom card and enemy loader for **Loop Hero (`1.155`, Steam Windows)**. Content lives in self-contained pack folders using JSON definitions and PNG artwork, without editing `Loop Hero.exe`, `data.win`, or your save files. Removing the mod or any pack leaves the base game completely untouched.
+
+It also replaces the Deck Building Menu's fixed rows with a full-page vertical scroll menu, so you can keep adding cards without running out of room.
 
 ***
 
 ### Screenshots
 
-**Deck Building Menu** showing `Road Tile`, `Landscape Tile`, `Cluster Tile`, `L2..L5`, and `Special Tile 1` (hovered with its right-side tooltip), along with horizontal scrollbars and right-margin `<` / `>` paddle controls on Rows 2 and 3 plus the independent inline bottom scrollbar beneath Row 4A beside the four Golden cards:
+**Deck Building Menu** with monochrome placeholder cards, paired cards (`Landscape 2`), stacked category groups, and vertical scrolling:
 
-![Deck Building Menu with monochrome placeholder cards and horizontal scrollbars](docs/screenshots/deck_building_menu.png)
+![Deck Building Menu with monochrome placeholder cards](docs/screenshots/deck_building_menu.png)
 
-**Expedition Map** showing `Landscape Tile` (`L`), `Road Tile` adapting automatically to horizontal and corner orientations, a standalone `Cluster Tile`, the combined `3x3` `Mega Feature` monolith (hovered with its tooltip and `+150` Max HP reflected in the health bar), and placeholder cards in hand:
+**Expedition Map** showing custom landscape tiles, oriented road tiles, Converter and Converted tiles, the combined `3x3` Mega Feature, and the Roadside Spawner Tile with a `Placeholder Fiend` on the road:
 
-![Expedition map showing Landscape Tile, oriented Road Tiles, Cluster Tile, and combined 3x3 Mega Feature](docs/screenshots/expedition_placeholders.png)
-
-***
-
-### Included Placeholder Templates (`card_index = 65..74`)
-
-Each placeholder card uses high-contrast black-and-white pixel art and explicit label text so mod authors can inspect card placement, sprite origins, orientation frames, adjacency triggers, and menu scrolling at a glance before substituting real artwork and gameplay effects.
-
-- **`Landscape Tile` (`card_index = 65`, `F6`, Row 3 Landscape, weight `6`)**: Places onto any empty non-road tile using Meadow's terrain rules and River's water sound. Grants `+10` max HP (`global.supl_38_bonusHP`), `+1` pure damage (`ATTmagbonus`), and `+2` daily healing (`meadow_heal`), multiplied by $2^N$ for $N$ orthogonally adjacent River tiles.
-- **`Road Tile` (`card_index = 66`, `F7`, Row 1 Road, weight `5`)**: Places onto empty Wasteland road tiles (`o_road`) using Chrono Crystals sound and six-frame directional arrow strips (`road_tile_6frames.png`, `road_build_6frames.png`, `road_glow_6frames.png` in `0 = WE, 1 = NS, 2 = SE, 3 = SW, 4 = NE, 5 = NW` order) hooked via `__get_tile_normal`, `__get_tile_chebe`, and `__get_tile_glow`. Grants `+10` HP on pass-through (`o_hero_Step_0`), slows enemies by `2%` (`ATTSPDfoe_oasis`), grants `+1` XP per defeated enemy (`XPbonus`), and heals `2` HP daily when adjacent to River or `Landscape Tile`.
-- **`Cluster Tile` (`card_index = 67`, `F8`, Row 3 Landscape, weight `10`) -> `Mega Feature` (`card_index = 68`)**: Each individual `Cluster Tile` grants `+5` max HP. Placing nine `Cluster Tile` tiles in a `3x3` block on the map automatically combines all nine tiles into a single `75x75` **Mega Feature** (`card_index = 68`), drawn from `225x35` nine-slice sprite strips (`mega_feature_9frames.png`, `mega_feature_build_9frames.png`, `mega_feature_glow_9frames.png`) with transparent base layers (`blank_25x35.png`), granting `+150` max HP, `+10` pure damage, and `+12` HP healed at the start of each day. `Mega Feature` is marked transformed-only and excluded from the Deck Building Menu via `global.cards_nonexistent`.
-- **Scroll Stress-Test Placeholders (`card_index = 69..74`)**: **Landscape 2..5** (`69..72`, labeled `L2..L5`, weight `3` each, `+4` max HP) populate Row 3 alongside `Landscape Tile` and `Cluster Tile`, while **Special Tile 1..2** (`73..74`, labeled `S1..S2`, weight `2` each, `+6` max HP) populate the left half of Row 4 to verify multi-page horizontal scrolling.
+![Expedition map showing custom placeholder tiles](docs/screenshots/expedition_placeholders.png)
 
 ***
 
-### Deck Building Menu Scrollbars and Configuration
+### Folder Layout
 
-Vanilla Loop Hero assumes fixed row capacities across the Camp Deck Building Menu. To accommodate arbitrary numbers of custom cards without cards overlapping or spilling off-screen, `CustomCardMod` hooks `o_camp_deck_menu_Other_10`, `Step_0`, `Draw_0`, and `Destroy_0` to paginate five independent scrollable bands (`g_DeckRows[5]`):
+Fixed Deck Menu UI assets live in `ui\`, while all cards, enemies, and sprites live in self-contained folders inside `packs\`:
 
-- **Row 1 (Road)**, **Row 2 (Roadside)**, and **Row 3 (Landscape)** render a horizontal scrollbar trough beneath the card anchor baseline (`s_card_rubashka` origin `(-2, 55)`), paired with `<` / `>` paddle buttons and page pips in the open right margin (or end-cap arrows when `max_visible_per_row = 9`).
-- **Row 4** splits cleanly into two independent scrollable sub-rows sharing the bottom band: **Row 4A (Special, left, `5` visible slots)** and **Row 4B (Golden, right, `4` visible slots)**, each carrying inline bottom `<` / track / `>` controls so neither sub-row intrudes on the other.
-
-Runtime preferences and card deck toggles live in `<Loop Hero>\Assets\CustomCard\config.ini`, generated automatically on first launch:
-
-- `[DeckMenu]` exposes `max_visible_per_row = 8` (clamped between `5` and `9`).
-- Each selectable card section (`LandscapeTile`, `RoadTile`, `ClusterTile`, `Landscape2` through `Landscape5`, and `SpecialTile1` through `SpecialTile2`) stores `in_deck = 1` or `0` whenever toggled in the Deck Building Menu.
-
-***
-
-### Non-Destructive Architecture and Save Safety
-
-Because vanilla saves record array and list lengths aligned to the `64` base cards (`0..63`), leaving custom indices inside save data would risk breaking vanilla saves if the mod is removed later. `CustomCardMod` prevents that by keeping persistence external and trimming every expanded list during save serialization:
-
-- **Save-time list restoration**: `HookSaveGame` (`gml_Script___savegame`) temporarily trims `global.camp_list`, `global.card_deck`, `global.cards_opened`, and `global.stat_build_card_list` back to their original vanilla lengths while GameMaker writes the save file, then restores the runtime padding immediately afterward.
-- **Native flat Max HP**: Rather than overloading `global.HPbonus` (which Loop Hero treats as a `1.0`-based percentage multiplier reset inside `___mountlight_check`), flat Max HP deltas are tracked directly onto `global.supl_38_bonusHP`, which Loop Hero natively adds flat inside `___HPmax` and resets on expedition start without writing to save files.
-- **Batched runtime sprites and clean placement**: `BatchMergeCustomFrames()` duplicates, merges, and assigns each of the four base sprites (`s_card_face`, `s_lands`, `s_lands_build`, `s_lands_glow`) in four consolidated passes on the first safe post-loading controller `Step_0` tick. During placement, `ApplyCustomTileVars()` overrides `road_index`, `img`, `spr_glow`, `transform`, `roaddraw`, `sprite_index`, `titles_ind`, `titles_trans`, and newly spawned `o_tile_remember` instances inside `HookTileAppear` and `o_card_Mouse_56` to prevent any split-second vanilla Meadow or Cemetery flash.
-
-***
-
-### Requirements, Installation, and Building
-
-#### Runtime Requirements
-- **Loop Hero** (`1.155`, 32-bit Windows Steam build)
-- **TinyModInjector** (`dinput8.dll`) and **YYToolkit** (`2.2.2`, `NativeMods\YYToolkit.dll`)
-- **LoopHeroCallbackCore** (`autoexec\LoopHeroCallbackCore.dll`, created by `sam-k0`)
-
-#### Installing
-1. Place `LH_CustomCard.dll` (from `build\` or a release archive) into `<Loop Hero>\autoexec\LH_CustomCard.dll`.
-2. Copy all `48` PNG files from `assets\` into `<Loop Hero>\Assets\CustomCard\`.
-3. Launch Loop Hero and keep the game window clicked and focused during startup. *(YYToolkit 2.2.2 can occasionally throw a `D3D11Hooker.cpp:96` / `0x887A0001` dummy swapchain error if another window, such as Steam or the log console, holds foreground focus at the exact moment Direct3D11 hooks initialize.)*
-
-#### Uninstalling
-Delete `<Loop Hero>\autoexec\LH_CustomCard.dll` and `<Loop Hero>\Assets\CustomCard\`. Because no vanilla binaries, `data.win`, or save files are modified, removal leaves the base game completely clean.
-
-#### Building from Source
-Compiling `LH_CustomCard.dll` requires [Zig](https://ziglang.org/) (`0.17+`, targeting `x86-windows-gnu`), and regenerating the monochrome PNG templates requires Python 3:
-
-```powershell
-# Optional: regenerate all 48 monochrome PNG templates in assets\
-python generate_assets.py
-
-# Compile CustomCardMod\build\LH_CustomCard.dll (32-bit x86 Windows DLL)
-powershell -ExecutionPolicy Bypass -File build.ps1
+```text
+<Loop Hero>\Assets\CustomCard\
+  config.ini                  (pack-scoped deck toggles, cards_per_row, [Packs] overrides)
+  ui\                         (fixed Deck Menu UI PNGs: golden_counter, extender_*)
+  packs\
+    example_pack\             (reference pack demonstrating every supported feature)
+      pack.json               (optional metadata: name, author, version, description, enabled)
+      PACK_GUIDE.md           (full JSON schema reference and copy-paste recipes)
+      cards\*.json
+      enemies\*.json
+      sprites\*.png
 ```
 
-***
-
-### Extending the Template
-
-To replace the placeholder cards or register new ones, inspect `g_CustomCards[]` near the top of [`src/main.cpp`](src/main.cpp) alongside [`generate_assets.py`](generate_assets.py). Each `CustomCardDef` entry binds a unique `card_index` (`65+`), category (`0 = Road`, `1 = Roadside`, `2 = Special`, `3 = Landscape`), placement fallback (`swapPlaceId` and `placeObjId`), placement sound ID, expedition draw weight, optional testing hotkey, config section, text strings, and PNG filenames (including optional 6-frame `150x25` road strips). Unused gap indices or transformed-only forms (`isTransformedOnly = true`) should remain suppressed in the Deck Building Menu via `global.cards_nonexistent`.
+When a card or enemy JSON references a sprite filename (like `"spawner_land.png"`), the loader searches `<json_dir>`, then `<pack>\sprites\`, then `<pack>\`. Sharing or uninstalling a content pack is a single folder copy or delete inside `packs\`.
 
 ***
 
-### Project Structure and Development Log
+### Included Example Pack (`packs\example_pack\`)
 
-- [`src/detour.hpp`](src/detour.hpp): Executable trampoline allocator supporting 6-byte and 5-byte inline x86 detours and safe restoration on unload.
-- [`src/yytk_min.hpp`](src/yytk_min.hpp): Pure-C ABI-stable GameMaker and YYToolkit bindings, sprite/object constants, and verified `Loop Hero.exe` RVAs (`0x0169B6D4`, `0x0114DC80`, `0x011C7FB0`).
-- [`src/main.cpp`](src/main.cpp): Card registry, batched sprite merging, 12 GML script detours, the `YYError_ShowDialog` pre-crash logger, 5-row Deck Building Menu scrollbars, and `3x3` Mega Feature detection and rendering.
-- [`generate_assets.py`](generate_assets.py): Dependency-free pure-Python RGBA PNG generator emitting all `48` monochrome assets into [`assets/`](assets/).
-- [`build.ps1`](build.ps1): Portable Zig build script targeting 32-bit x86 Windows.
-- [`docs/screenshots/`](docs/screenshots/): In-game verification screenshots of the Deck Building Menu scrollbars and expedition placeholder tiles embedded in this README and the session log.
-- [`docs/temp/LOOP HERO MODDING - SESSION 1.md`](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%201.md): Full chronological engineering session log covering every prototype, engine disassembly finding, crash investigation, and fix from initial reconnaissance through final in-game verification.
+All bundled cards and the sample enemy use simple black-and-white placeholder art so you can copy them as references and swap in your own drawings.
+
+| Card | Category | Test Hotkey | What It Does |
+| --- | --- | --- | --- |
+| **Landscape Tile** | Landscape | `F6` | `+10` max HP, `+1` pure damage, `+2` daily heal; doubled per adjacent River. |
+| **Road Tile** | Road | `F7` | Placed on road tiles with 6-direction art. Heals `10` HP on pass-through, slows enemies by `2%`, `+1` XP per kill, heals `2` HP daily beside River or Landscape Tile. |
+| **Cluster Tile** | Landscape | `F8` | `+5` max HP each. A `3x3` block merges into **Mega Feature**. |
+| **Mega Feature** | Landscape | *(auto)* | Hidden transformed result of 9 Cluster Tiles (`+150` max HP, `+10` pure damage, `+12` daily heal). |
+| **Landscape 2..5** | Landscape | *(none)* | Extra placeholder tiles (`+4` max HP) for testing multi-row menu scrolling. **Landscape 2** is paired with **Landscape 3** in a shared Deck Menu slot (`card_double`). |
+| **Special Tile 1..2** | Special | *(none)* | Extra placeholder tiles (`+6` max HP) for testing multi-row menu scrolling. |
+| **Converter Tile** | Special | `F9` | `+10` max HP. When placed, turns adjacent occupied tiles (landscape and road) into **Converted Tile**. |
+| **Converted Tile** | Special | *(auto)* | Hidden accessory tile (`+15` max HP, `+1` pure damage) with both landscape and road art. Does not spread further. |
+| **Wandering Tile** | Special | `F10` | Placed on landscape only. `+20` max HP and `+5` daily heal. Moves 1 tile (N/S/E/W) each day onto empty land, occupied land, or road (even during battles), restoring whatever was underneath when it leaves or gets hit by Oblivion. |
+| **Spawner Tile** | Roadside | `F11` | Spawns a **Placeholder Fiend** on an adjacent road tile when placed and once per day, and replaces the battle backdrop on adjacent road tiles. |
+
+All card and enemy IDs in `example_pack` are assigned automatically at load time (starting at `65` for cards and `100` for enemies).
 
 ***
 
-### Credits and Attribution
+### Installing & Uninstalling
 
-`CustomCardMod` (`LH_CustomCard.dll`, `generate_assets.py`, `build.ps1`, and its documentation) was built during the session recorded in [`docs/temp/LOOP HERO MODDING - SESSION 1.md`](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%201.md). It relies at runtime on third-party modding infrastructure that was neither authored nor modified as part of this project: **YYToolkit** and **TinyModInjector**, plus **`sam-k0`**'s **LoopHeroCallbackCore** (`sam-k0.loophero.callbackcore`).
+#### Requirements
+- **Loop Hero** (`1.155`, Steam Windows)
+- **TinyModInjector** (`dinput8.dll`) and **YYToolkit** (`2.2.2`, `NativeMods\YYToolkit.dll`)
+- **LoopHeroCallbackCore** (`autoexec\LoopHeroCallbackCore.dll`, by `sam-k0`)
+
+#### Install
+1. Copy `LH_CustomCard.dll` into `<Loop Hero>\autoexec\`.
+2. Copy `ui\` into `<Loop Hero>\Assets\CustomCard\ui\`.
+3. Copy `packs\example_pack\` into `<Loop Hero>\Assets\CustomCard\packs\example_pack\` (or any other packs you want to load).
+4. Launch Loop Hero and keep the game window focused while it starts up.
+
+Your deck toggles and menu width live in `<Loop Hero>\Assets\CustomCard\config.ini`, created automatically on first launch. Toggles are scoped by pack (`[example_pack:LandscapeTile]`). To change how many cards appear per row in the Deck Building Menu, edit `cards_per_row` (6 to 9) under `[DeckMenu]`. To disable a pack without deleting it, set `"enabled": false` in its `pack.json` or add `<pack_folder_name>=0` under `[Packs]` in `config.ini`.
+
+#### Uninstall
+Delete `<Loop Hero>\autoexec\LH_CustomCard.dll` and `<Loop Hero>\Assets\CustomCard\`. Your saves and base game files stay clean.
+
+***
+
+### Creating a Pack
+
+For the full field-by-field reference, exact stat units, native enemy types/traits, and copy-paste recipes, see [`packs/example_pack/PACK_GUIDE.md`](packs/example_pack/PACK_GUIDE.md) (also shipped right inside `example_pack` in your Loop Hero folder).
+
+Create a new folder inside `<Loop Hero>\Assets\CustomCard\packs\<your_pack>\` with:
+- Optional `pack.json` (`name`, `author`, `version`, `description`, `enabled`).
+- `cards\*.json` for your cards.
+- `enemies\*.json` for your custom enemies.
+- `sprites\*.png` for all PNGs used by that pack.
+
+#### Cards
+- **Automatic IDs**: Omit `"id"` and the loader assigns free IDs automatically (including consecutive IDs for `"paired_card_key"` pairs). Explicit `"id"` (`>= 65`) is still supported as an optional override.
+- **Automatic derived sprites**: You only need to draw normal PNGs. `LH_CustomCard.dll` automatically generates dimmed cool-grayscale placement sprites (`*_build`), black-and-white hover highlights (`*_glow`), and 25x35 road fallback frames (`road_land` lifted from frame 0 of `road_normal`) in memory at load time. Specifying `build`, `glow`, `road_build`, `road_glow`, `mega_build`, or `mega_glow` in JSON still works as an optional manual override.
+  - Card face icon (`face`): `29x29`
+  - Landscape tile (`land`): `25x35`
+  - Optional road variant (`road_normal`): `150x25` horizontal strip of 6 frames (`WE`, `NS`, `SE`, `SW`, `NE`, `NW`)
+  - Optional `3x3` merged monument (`mega_normal`): `225x35` horizontal strip of 9 frames
+  - Optional battle backdrop (`battle_backdrop`): `285x24` horizon strip (or taller full-arena PNG), plus optional `battle_backdrop_frames`, `battle_backdrop_fps`, `battle_backdrop_y_offset`, and `"battle_backdrop_adjacent": true` under `effects`
+- **Category defaults & readable `placement` / `sound`**: Each category (`road`, `roadside`, `landscape`, `special`, `golden`) defaults to matching placement rules and sounds (`roadside` now defaults properly to roadside placement like Vampire Mansion). When overriding, use readable names such as:
+  - `"placement": "roadside"` (or `"road"`, `"landscape"`)
+  - `"placement": { "rule": "roadside", "sound": "stone" }` (or top-level `"sound": "stone"`, accepting `"water"`, `"river"`, `"stone"`, `"crystal"`, `"chrono"`, `"rock"`, `"meadow"`, `"grass"`, `"road"`, `"cemetery"`, `"vampire"`, `"building"`)
+  - Numeric `swap_place_id` / `sound_card_id` / `backind` remain accepted for advanced overrides.
+- **Pack-scoped cross-references**: `enemy_key`, `result_key`, `paired_card_key`, and `neighbor_keys` resolve within the same pack first, falling back to other loaded packs (or explicit `"pack_id:Key"` syntax).
+- **Supported JSON effects**:
+  - Passive stats: `max_hp`, `max_hp_percent`, `pure_damage`, `daily_heal`, `enemy_slow`, `xp_bonus`, `attack`, `magic_damage`, `damage_to_all`, `defense`, `magic_hp`, `retaliation`, `regen`, `vampirism`, `evasion`, `counter`, `attack_speed`, `crit_chance`, `crit_damage`, `max_skeletons`, `skeleton_level`, `skeleton_quality`, `loot_level`, `river_doubling`
+  - Road triggers: `pass_heal`, `daily_adjacent_heal` (`amount`, `neighbor_ids`, `neighbor_keys`)
+  - Deck Menu pairing: top-level `"paired_card_key"` (or `"paired_card_id"`) to tuck a second same-category card behind the primary card in one shared Deck Menu slot (like Rock + Mountain). Both cards toggle together and stay in sync in `config.ini`, and paired cards in the rightmost column automatically slide left on hover so they stay inside the scroll viewport.
+  - Special mechanics: `cluster_3x3` (`result_key`), `on_place_convert_adjacent` (`result_key`, `include_diagonals`, `include_road`, `occupied_only`), `wander_daily` (`include_diagonals`, `allow_road`, `allow_empty`, `allow_occupied`, `restore_on_leave`, `restore_on_oblivion`), `spawn_enemy` (`enemy_key` or `enemy_id`, `interval_days`, `chance`, `max_per_tile`, `spawn_on_place`, `on_adjacent_road`)
+
+#### Custom Enemies
+Every custom enemy is a `.json` file inside your pack's `enemies\` folder. Omit `"id"` for automatic assignment (or set `"id" >= 100`).
+
+- **Sprites & automatic frame counts**: Place PNGs in your pack's `sprites\` folder. Frame counts (`*_frames`) are optional and inferred automatically from PNG width (`width / 13` for `map_icon`, `width / 60` for battle strips).
+  - `map_icon`: `26x13` horizontal strip of 2 frames (`13x13` each, origin `(6, 6)`, `4` FPS)
+  - Battle animations (`60x38` per frame, origin `(0, 0)`, facing left toward the Hero, `10` FPS, feet aligned to bottom row `y = 37`):
+    - `idle`: `60x38` (`1` frame, required)
+    - `charge`: `60x38` (`1` frame, optional; falls back to `idle`)
+    - `attack`: `240x38` (`4` frames, required)
+    - `hurt`: `240x38` (`4` frames, optional; falls back to `idle`)
+    - `death`: `300x38` (`5` frames, required)
+- **Supported JSON sections**:
+  - `types`: array of native type tags (`living`, `undead`, `vampire`, `swarm`, `tree`, `liquid`, `thing`, `artificial`, `cosmic`, `magicdamage`, `soul`)
+  - `stats`: `hp`, `damage`, `defense`, `attack_speed`, `evasion`, `regen`, `magic_hp`, `counter`, `crit_chance`, `crit_damage`, `vamp_heal_percent`, `xp` (automatically scaled by loop, chapter difficulty, desert, oasis, and quest flags)
+  - `loot`: `item_chance`, `min_items`, `max_items`, `bonus_level`, `tier`
+  - `traits`: optional boolean native combat flags (`thorny`, `thickhide`, `poisonous`, `truestrike`, `dmgalldodge`, `battlemaster`, `lone_wolf`, `ambush`, `corrosive_hit`, `cold_touch`, `nocorpse`, `badcorpse`, `bony`, `reckless`, `chaotic`, `fatalist`, `impenetrable`, `coward`, `antimag`)
+- **Spawning**: Attach `"spawn_enemy"` to any card JSON `"effects"` block with `enemy_key` (custom enemy) or `enemy_id` (vanilla `0..58`).
+- **Save & Bestiary safety**: `stat_kill_list` and `stat_death_enemy_list` are padded in memory for custom enemy IDs and trimmed back to their vanilla lengths before every save, so save files stay strictly vanilla.
+
+***
+
+### For Developers
+
+Compiling from source requires [Zig](https://ziglang.org/) (`0.17+`).
+
+```powershell
+# Compile CustomCardMod\build\LH_CustomCard.dll (32-bit x86 Windows DLL)
+powershell -ExecutionPolicy Bypass -File build.ps1
+
+# Build, deploy, and run the save-safe automated in-game test suite
+powershell -ExecutionPolicy Bypass -File run_autotest.ps1 -Suite full -TimeoutSeconds 150
+```
+
+#### Source Layout
+- [`src/mod_state.hpp`](src/mod_state.hpp): Shared types, layout constants, globals, and cross-module declarations.
+- [`src/main.cpp`](src/main.cpp): DLL entry point, main-thread init, and clean unload.
+- [`src/sprite_gen.cpp`](src/sprite_gen.cpp): PNG header reader, RGBA PNG encoder, pure-C++ PNG decoder, and in-memory `*_build` / `*_glow` / `road_land` generator.
+- [`src/card_registry.cpp`](src/card_registry.cpp): Pack discovery, JSON card loading, pair-aware auto-IDs, pack-scoped `config.ini`, deck list syncing, and sprite merging.
+- [`src/enemy_registry.cpp`](src/enemy_registry.cpp): Pack JSON custom enemy loading, auto-inferred frame counts, enemy sprite strips, type-list registration, kill/death list padding, and `___enemy_stats` hook.
+- [`src/tile_mechanics.cpp`](src/tile_mechanics.cpp): Dual landscape/road tile helpers, grid snapshots, `3x3` merging, Converter logic, Wandering Tile movement, battle backdrops, and enemy spawners.
+- [`src/deck_menu.cpp`](src/deck_menu.cpp): Vertically scrolling Deck Building Menu, native scrollbar/backdrop rendering, and live bottom counter badge capture.
+- [`src/hooks.cpp`](src/hooks.cpp): Script detours, crash pre-logger, and event pre/post callbacks.
+- [`src/autotest.cpp`](src/autotest.cpp): Save-safe autonomous in-game test suite and screenshot harness.
+- [`src/json_min.hpp`](src/json_min.hpp): Zero-dependency UTF-8 JSON parser.
+- [`src/detour.hpp`](src/detour.hpp): 5-byte and 6-byte inline x86 detour helper.
+- [`src/yytk_min.hpp`](src/yytk_min.hpp): Pure-C ABI-stable YYToolkit and GameMaker bindings.
+
+#### Engineering Session Logs
+- [Session 1 Log](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%201.md): Initial prototype, road strips, `3x3` Mega Feature, and crash debugging.
+- [Session 2 Log](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%202.md): JSON card loading, vertical Deck Building Menu, Converter and Wandering mechanics, and modularization.
+- [Session 3 Log](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%203.md): Automated test harness, all 23 native stats, battle backdrops, custom enemies, art pipeline, paired Deck Menu cards, and playtest fixes.
+
+***
+
+### Credits
+
+`CustomCardMod` relies on third-party modding tools that are not part of this repository: **YYToolkit**, **TinyModInjector**, and **`sam-k0`**'s **LoopHeroCallbackCore**.

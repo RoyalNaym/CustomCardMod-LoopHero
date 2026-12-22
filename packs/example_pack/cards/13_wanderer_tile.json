@@ -1,0 +1,33 @@
+{
+    "key": "WandererTile",
+    "category": "special",
+    "deck_weight": 5,
+    "hotkey": "F10",
+    "name": "Wandering Tile",
+    "flavor": "Placeholder description for a tile that wanders across the map each day.",
+    "effects_text": [
+        "• [Placeholder] +20 max HP and heals 5 HP each day.",
+        "• [Placeholder] Moves 1 tile (N/S/E/W) each day onto landscape or road.",
+        "• [Placeholder] Restores overtaken tiles when leaving or erased by Oblivion."
+    ],
+    "placement": {
+        "sound": "stone"
+    },
+    "sprites": {
+        "face": "wanderer_card_face.png",
+        "land": "wanderer_land.png",
+        "road_normal": "wanderer_road_6frames.png"
+    },
+    "effects": {
+        "max_hp": 20,
+        "daily_heal": 5,
+        "wander_daily": {
+            "include_diagonals": false,
+            "allow_road": true,
+            "allow_empty": true,
+            "allow_occupied": true,
+            "restore_on_leave": true,
+            "restore_on_oblivion": true
+        }
+    }
+}

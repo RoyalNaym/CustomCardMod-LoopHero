@@ -1,0 +1,7 @@
+{
+    "name": "Example Pack",
+    "author": "CustomCardMod",
+    "version": "1.0",
+    "description": "Placeholder cards and enemies demonstrating every supported feature.",
+    "enabled": true
+}

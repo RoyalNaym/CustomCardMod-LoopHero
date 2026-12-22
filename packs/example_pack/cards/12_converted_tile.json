@@ -1,0 +1,22 @@
+{
+    "key": "ConvertedTile",
+    "category": "special",
+    "transformed_only": true,
+    "deck_weight": 0,
+    "name": "Converted Tile",
+    "flavor": "Placeholder accessory tile created by Converter Tile. Does not spread further.",
+    "effects_text": [
+        "• [Placeholder] +15 max HP.",
+        "• [Placeholder] +1 pure damage.",
+        "• [Placeholder] Created by Converter Tile; cannot be drawn directly."
+    ],
+    "sprites": {
+        "face": "converted_card_face.png",
+        "land": "converted_land.png",
+        "road_normal": "converted_road_6frames.png"
+    },
+    "effects": {
+        "max_hp": 15,
+        "pure_damage": 1
+    }
+}

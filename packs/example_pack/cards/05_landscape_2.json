@@ -1,0 +1,19 @@
+{
+    "key": "Landscape2",
+    "category": "landscape",
+    "deck_weight": 3,
+    "paired_card_key": "Landscape3",
+    "name": "Landscape 2",
+    "flavor": "Stress-test placeholder Landscape card (L2), paired with Landscape 3.",
+    "effects_text": [
+        "• [Placeholder] +4 max HP.",
+        "• [Placeholder] Paired with Landscape 3 in the Deck Menu."
+    ],
+    "sprites": {
+        "face": "land2_card_face.png",
+        "land": "land2_land.png"
+    },
+    "effects": {
+        "max_hp": 4
+    }
+}
