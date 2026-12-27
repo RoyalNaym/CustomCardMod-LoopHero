@@ -18,10 +18,10 @@ double DeckViewportRight() {
 
 bool EnsureDeckScrollSurface() {
     if (g_DeckScrollSurf >= 0 &&
-        YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() > 0.5) {
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() > 0.5) {
         return true;
     }
-    g_DeckScrollSurf = YYTK::CallBuiltin("surface_create", {
+    g_DeckScrollSurf = Gml::CallBuiltin("surface_create", {
         RValue::FromDouble(DECK_SURF_W),
         RValue::FromDouble(DECK_SURF_H)
     }).AsInt(-1);
@@ -30,8 +30,8 @@ bool EnsureDeckScrollSurface() {
 
 void FreeDeckScrollSurface() {
     if (g_DeckScrollSurf >= 0) {
-        if (YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() > 0.5) {
-            YYTK::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
+        if (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() > 0.5) {
+            Gml::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
         }
         g_DeckScrollSurf = -1;
     }
@@ -46,20 +46,20 @@ bool EnsureBottomBadgeSprite(CInstance* menuInst) {
     double srcX = round(DECK_BADGE_X - g_DeckMenuX);
     double srcY = round(DECK_BADGE_Y - g_DeckMenuY);
     if (srcX < 0.0 || srcY < 0.0) {
-        YYTK::Log(CLR_YELLOW, "Skipping bottom badge extract: invalid src (%.0f, %.0f)", srcX, srcY);
+        Gml::Log(CLR_YELLOW, "Skipping bottom badge extract: invalid src (%.0f, %.0f)", srcX, srcY);
         return false;
     }
 
-    int tmpSurf = YYTK::CallBuiltin("surface_create", {
+    int tmpSurf = Gml::CallBuiltin("surface_create", {
         RValue::FromDouble(static_cast<double>(DECK_BADGE_W)),
         RValue::FromDouble(static_cast<double>(DECK_BADGE_H))
     }).AsInt(-1);
     if (tmpSurf < 0) return false;
 
-    CInstance* drawSelf = menuInst ? menuInst : YYTK::GlobalInst();
-    YYTK::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(tmpSurf))});
-    YYTK::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(0.0)});
-    YYTK::CallBuiltin("draw_sprite_part", {
+    CInstance* drawSelf = menuInst ? menuInst : Gml::GlobalInst();
+    Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(tmpSurf))});
+    Gml::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(0.0)});
+    Gml::CallBuiltin("draw_sprite_part", {
         RValue::FromDouble(static_cast<double>(SPR_S_OKNOKART)),
         RValue::FromDouble(0.0),
         RValue::FromDouble(srcX),
@@ -69,17 +69,17 @@ bool EnsureBottomBadgeSprite(CInstance* menuInst) {
         RValue::FromDouble(0.0),
         RValue::FromDouble(0.0)
     }, drawSelf, drawSelf);
-    YYTK::CallBuiltin("surface_reset_target", {});
+    Gml::CallBuiltin("surface_reset_target", {});
 
     int totalBytes = DECK_BADGE_W * DECK_BADGE_H * 4;
-    int buf = YYTK::CallBuiltin("buffer_create", {
+    int buf = Gml::CallBuiltin("buffer_create", {
         RValue::FromDouble(static_cast<double>(totalBytes)),
         RValue::FromDouble(0.0), // buffer_fixed
         RValue::FromDouble(1.0)  // alignment 1
     }).AsInt(-1);
 
     if (buf >= 0) {
-        YYTK::CallBuiltin("buffer_get_surface", {
+        Gml::CallBuiltin("buffer_get_surface", {
             RValue::FromDouble(static_cast<double>(buf)),
             RValue::FromDouble(static_cast<double>(tmpSurf)),
             RValue::FromDouble(0.0)
@@ -88,7 +88,7 @@ bool EnsureBottomBadgeSprite(CInstance* menuInst) {
         std::vector<uint8_t> px(static_cast<size_t>(totalBytes), 0);
         for (int i = 0; i < totalBytes; ++i) {
             px[static_cast<size_t>(i)] = static_cast<uint8_t>(
-                YYTK::CallBuiltin("buffer_peek", {
+                Gml::CallBuiltin("buffer_peek", {
                     RValue::FromDouble(static_cast<double>(buf)),
                     RValue::FromDouble(static_cast<double>(i)),
                     RValue::FromDouble(1.0) // buffer_u8
@@ -158,7 +158,7 @@ bool EnsureBottomBadgeSprite(CInstance* menuInst) {
             if (!vis[static_cast<size_t>(i)]) continue;
             int o = i * 4;
             for (int c = 0; c < 4; ++c) {
-                YYTK::CallBuiltin("buffer_poke", {
+                Gml::CallBuiltin("buffer_poke", {
                     RValue::FromDouble(static_cast<double>(buf)),
                     RValue::FromDouble(static_cast<double>(o + c)),
                     RValue::FromDouble(1.0), // buffer_u8
@@ -167,15 +167,15 @@ bool EnsureBottomBadgeSprite(CInstance* menuInst) {
             }
         }
 
-        YYTK::CallBuiltin("buffer_set_surface", {
+        Gml::CallBuiltin("buffer_set_surface", {
             RValue::FromDouble(static_cast<double>(buf)),
             RValue::FromDouble(static_cast<double>(tmpSurf)),
             RValue::FromDouble(0.0)
         });
-        YYTK::CallBuiltin("buffer_delete", {RValue::FromDouble(static_cast<double>(buf))});
+        Gml::CallBuiltin("buffer_delete", {RValue::FromDouble(static_cast<double>(buf))});
     }
 
-    g_BottomBadgeSpr = YYTK::CallBuiltin("sprite_create_from_surface", {
+    g_BottomBadgeSpr = Gml::CallBuiltin("sprite_create_from_surface", {
         RValue::FromDouble(static_cast<double>(tmpSurf)),
         RValue::FromDouble(0.0),
         RValue::FromDouble(0.0),
@@ -187,18 +187,18 @@ bool EnsureBottomBadgeSprite(CInstance* menuInst) {
         RValue::FromDouble(0.0)
     }).AsInt(-1);
 
-    YYTK::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(tmpSurf))});
-    YYTK::Log(CLR_AQUA, "Extracted bottom badge contour sprite -> spr=%d (menuOrigin=%.0f,%.0f src=%.0f,%.0f)",
+    Gml::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(tmpSurf))});
+    Gml::Log(CLR_AQUA, "Extracted bottom badge contour sprite -> spr=%d (menuOrigin=%.0f,%.0f src=%.0f,%.0f)",
               g_BottomBadgeSpr, g_DeckMenuX, g_DeckMenuY, srcX, srcY);
     return g_BottomBadgeSpr >= 0;
 }
 
 bool EnsureBottomBadgeLiveSurface() {
     if (g_BottomBadgeLiveSurf >= 0 &&
-        YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))}).AsDouble() > 0.5) {
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))}).AsDouble() > 0.5) {
         return true;
     }
-    g_BottomBadgeLiveSurf = YYTK::CallBuiltin("surface_create", {
+    g_BottomBadgeLiveSurf = Gml::CallBuiltin("surface_create", {
         RValue::FromDouble(static_cast<double>(DECK_BADGE_W)),
         RValue::FromDouble(static_cast<double>(DECK_BADGE_H))
     }).AsInt(-1);
@@ -207,8 +207,8 @@ bool EnsureBottomBadgeLiveSurface() {
 
 void FreeBottomBadgeLiveSurface() {
     if (g_BottomBadgeLiveSurf >= 0) {
-        if (YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))}).AsDouble() > 0.5) {
-            YYTK::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))});
+        if (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))}).AsDouble() > 0.5) {
+            Gml::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))});
         }
         g_BottomBadgeLiveSurf = -1;
     }
@@ -219,26 +219,26 @@ bool CaptureLiveBottomBadge(CInstance* menuInst) {
     g_BottomBadgeCapturedThisFrame = false;
     if (g_BottomBadgeSpr < 0 || !EnsureBottomBadgeLiveSurface()) return false;
 
-    int srcSurf = YYTK::CallBuiltin("surface_get_target", {}).AsInt(-1);
+    int srcSurf = Gml::CallBuiltin("surface_get_target", {}).AsInt(-1);
     if (srcSurf < 0 ||
-        YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble() < 0.5) {
-        srcSurf = YYTK::GetGlobalVar("application_surface").AsInt(-1);
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble() < 0.5) {
+        srcSurf = Gml::GetGlobalVar("application_surface").AsInt(-1);
     }
     if (srcSurf < 0 ||
-        YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble() < 0.5) {
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble() < 0.5) {
         return false;
     }
 
-    double appW = YYTK::CallBuiltin("surface_get_width",  {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble(640.0);
-    double appH = YYTK::CallBuiltin("surface_get_height", {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble(360.0);
+    double appW = Gml::CallBuiltin("surface_get_width",  {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble(640.0);
+    double appH = Gml::CallBuiltin("surface_get_height", {RValue::FromDouble(static_cast<double>(srcSurf))}).AsDouble(360.0);
     double camX = 0.0, camY = 0.0, camW = 640.0, camH = 360.0;
-    double cam = YYTK::CallBuiltin("view_get_camera", {RValue::FromDouble(0.0)}).AsDouble(-1.0);
+    double cam = Gml::CallBuiltin("view_get_camera", {RValue::FromDouble(0.0)}).AsDouble(-1.0);
     if (cam >= 0.0) {
-        double cw = YYTK::CallBuiltin("camera_get_view_width",  {RValue::FromDouble(cam)}).AsDouble(640.0);
-        double ch = YYTK::CallBuiltin("camera_get_view_height", {RValue::FromDouble(cam)}).AsDouble(360.0);
+        double cw = Gml::CallBuiltin("camera_get_view_width",  {RValue::FromDouble(cam)}).AsDouble(640.0);
+        double ch = Gml::CallBuiltin("camera_get_view_height", {RValue::FromDouble(cam)}).AsDouble(360.0);
         if (cw > 1.0 && ch > 1.0) {
-            camX = YYTK::CallBuiltin("camera_get_view_x", {RValue::FromDouble(cam)}).AsDouble(0.0);
-            camY = YYTK::CallBuiltin("camera_get_view_y", {RValue::FromDouble(cam)}).AsDouble(0.0);
+            camX = Gml::CallBuiltin("camera_get_view_x", {RValue::FromDouble(cam)}).AsDouble(0.0);
+            camY = Gml::CallBuiltin("camera_get_view_y", {RValue::FromDouble(cam)}).AsDouble(0.0);
             camW = cw;
             camH = ch;
         }
@@ -251,23 +251,23 @@ bool CaptureLiveBottomBadge(CInstance* menuInst) {
     double partH = static_cast<double>(DECK_BADGE_H) * sy;
 
     if (!g_LoggedBadgeLiveCapture) {
-        YYTK::Log(CLR_AQUA, "Captured live bottom badge: srcSurf=%d (%.0fx%.0f) cam=(%.0f,%.0f %.0fx%.0f) scale=(%.2f,%.2f)",
+        Gml::Log(CLR_AQUA, "Captured live bottom badge: srcSurf=%d (%.0fx%.0f) cam=(%.0f,%.0f %.0fx%.0f) scale=(%.2f,%.2f)",
                   srcSurf, appW, appH, camX, camY, camW, camH, sx, sy);
         g_LoggedBadgeLiveCapture = true;
     }
 
-    CInstance* drawSelf = menuInst ? menuInst : YYTK::GlobalInst();
-    RValue prevColor     = YYTK::CallBuiltin("draw_get_color", {});
-    RValue prevAlpha     = YYTK::CallBuiltin("draw_get_alpha", {});
-    RValue prevTexFilter = YYTK::CallBuiltin("gpu_get_texfilter", {});
+    CInstance* drawSelf = menuInst ? menuInst : Gml::GlobalInst();
+    RValue prevColor     = Gml::CallBuiltin("draw_get_color", {});
+    RValue prevAlpha     = Gml::CallBuiltin("draw_get_alpha", {});
+    RValue prevTexFilter = Gml::CallBuiltin("gpu_get_texfilter", {});
 
-    YYTK::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))});
-    YYTK::CallBuiltin("gpu_set_texfilter", {RValue::FromBool(false)});
-    YYTK::CallBuiltin("gpu_set_blendmode", {RValue::FromDouble(0.0)}); // bm_normal
-    YYTK::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(1.0)});
-    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
-    YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(16777215.0)});
-    YYTK::CallBuiltin("draw_surface_part_ext", {
+    Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))});
+    Gml::CallBuiltin("gpu_set_texfilter", {RValue::FromBool(false)});
+    Gml::CallBuiltin("gpu_set_blendmode", {RValue::FromDouble(0.0)}); // bm_normal
+    Gml::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(1.0)});
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+    Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(16777215.0)});
+    Gml::CallBuiltin("draw_surface_part_ext", {
         RValue::FromDouble(static_cast<double>(srcSurf)),
         RValue::FromDouble(partL),
         RValue::FromDouble(partT),
@@ -281,22 +281,22 @@ bool CaptureLiveBottomBadge(CInstance* menuInst) {
         RValue::FromDouble(1.0)
     });
     // Multiply RGBA by g_BottomBadgeSpr's alpha (0 outside badge silhouette, 1 inside)
-    YYTK::CallBuiltin("gpu_set_blendmode_ext", {
+    Gml::CallBuiltin("gpu_set_blendmode_ext", {
         RValue::FromDouble(1.0), // bm_zero
         RValue::FromDouble(5.0)  // bm_src_alpha
     });
-    YYTK::CallBuiltin("draw_sprite", {
+    Gml::CallBuiltin("draw_sprite", {
         RValue::FromDouble(static_cast<double>(g_BottomBadgeSpr)),
         RValue::FromDouble(0.0),
         RValue::FromDouble(0.0),
         RValue::FromDouble(0.0)
     }, drawSelf, drawSelf);
-    YYTK::CallBuiltin("gpu_set_blendmode", {RValue::FromDouble(0.0)}); // bm_normal
-    YYTK::CallBuiltin("gpu_set_texfilter", {prevTexFilter});
-    YYTK::CallBuiltin("surface_reset_target", {});
+    Gml::CallBuiltin("gpu_set_blendmode", {RValue::FromDouble(0.0)}); // bm_normal
+    Gml::CallBuiltin("gpu_set_texfilter", {prevTexFilter});
+    Gml::CallBuiltin("surface_reset_target", {});
 
-    YYTK::CallBuiltin("draw_set_color", {prevColor});
-    YYTK::CallBuiltin("draw_set_alpha", {prevAlpha});
+    Gml::CallBuiltin("draw_set_color", {prevColor});
+    Gml::CallBuiltin("draw_set_alpha", {prevAlpha});
     g_BottomBadgeCapturedThisFrame = true;
     return true;
 }
@@ -305,7 +305,7 @@ void ResetDeckVerticalScrollState() {
     FreeDeckScrollSurface();
     FreeBottomBadgeLiveSurface();
     if (g_BottomBadgeSpr >= 0) {
-        YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(g_BottomBadgeSpr))});
+        Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(g_BottomBadgeSpr))});
         g_BottomBadgeSpr = -1;
     }
     g_BottomBadgeAttempted = false;
@@ -343,22 +343,22 @@ void ApplyDeckVerticalPositions() {
 
     for (int g = 0; g < DECK_GROUP_COUNT; ++g) {
         for (const auto& entry : g_DeckGroups[g].cards) {
-            if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(entry.instId)}).AsDouble() < 0.5) continue;
+            if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(entry.instId)}).AsDouble() < 0.5) continue;
             double sy = entry.layoutY - scrollInt;
             double cardTop = sy - 58.0;
             double cardBot = sy + 2.0;
             if (cardBot <= DECK_VP_Y1 || cardTop >= DECK_VP_Y2) {
-                YYTK::SetInstVar(entry.instId, "visible", RValue::FromDouble(0.0));
-                YYTK::SetInstVar(entry.instId, "x",  RValue::FromDouble(-500.0));
-                YYTK::SetInstVar(entry.instId, "xx", RValue::FromDouble(-500.0));
-                YYTK::SetInstVar(entry.instId, "y",  RValue::FromDouble(sy));
-                YYTK::SetInstVar(entry.instId, "yy", RValue::FromDouble(sy));
+                Gml::SetInstVar(entry.instId, "visible", RValue::FromDouble(0.0));
+                Gml::SetInstVar(entry.instId, "x",  RValue::FromDouble(-500.0));
+                Gml::SetInstVar(entry.instId, "xx", RValue::FromDouble(-500.0));
+                Gml::SetInstVar(entry.instId, "y",  RValue::FromDouble(sy));
+                Gml::SetInstVar(entry.instId, "yy", RValue::FromDouble(sy));
             } else {
-                YYTK::SetInstVar(entry.instId, "visible", RValue::FromDouble(1.0));
-                YYTK::SetInstVar(entry.instId, "x",  RValue::FromDouble(entry.layoutX));
-                YYTK::SetInstVar(entry.instId, "xx", RValue::FromDouble(entry.layoutX));
-                YYTK::SetInstVar(entry.instId, "y",  RValue::FromDouble(sy));
-                YYTK::SetInstVar(entry.instId, "yy", RValue::FromDouble(sy));
+                Gml::SetInstVar(entry.instId, "visible", RValue::FromDouble(1.0));
+                Gml::SetInstVar(entry.instId, "x",  RValue::FromDouble(entry.layoutX));
+                Gml::SetInstVar(entry.instId, "xx", RValue::FromDouble(entry.layoutX));
+                Gml::SetInstVar(entry.instId, "y",  RValue::FromDouble(sy));
+                Gml::SetInstVar(entry.instId, "yy", RValue::FromDouble(sy));
                 ++g_DeckVisibleCardCount;
             }
         }
@@ -371,7 +371,7 @@ void CaptureDeckMenuGroups() {
         g_DeckGroups[g].cards.clear();
     }
 
-    int count = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD))}).AsInt(0);
+    int count = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD))}).AsInt(0);
     if (count <= 0) {
         g_DeckLayoutReady = false;
         return;
@@ -385,19 +385,19 @@ void CaptureDeckMenuGroups() {
     std::vector<RawCard> rawGroups[DECK_GROUP_COUNT];
 
     for (int i = 0; i < count; ++i) {
-        double instId = YYTK::CallBuiltin("instance_find", {
+        double instId = Gml::CallBuiltin("instance_find", {
             RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD)),
             RValue::FromDouble(static_cast<double>(i))
         }).AsDouble(-1.0);
         if (instId <= 0.0) continue;
 
-        int ctype = YYTK::GetInstVar(instId, "card_type").AsInt(-1);
+        int ctype = Gml::GetInstVar(instId, "card_type").AsInt(-1);
         int grp = DeckMenuGroupForCardType(ctype);
         if (grp < 0 || grp >= DECK_GROUP_COUNT) continue;
 
-        double xx = YYTK::GetInstVar(instId, "xx").AsDouble(-1.0);
-        if (xx < 0.0) xx = YYTK::GetInstVar(instId, "x").AsDouble(0.0);
-        int cid = YYTK::GetInstVar(instId, "card_index").AsInt(-1);
+        double xx = Gml::GetInstVar(instId, "xx").AsDouble(-1.0);
+        if (xx < 0.0) xx = Gml::GetInstVar(instId, "x").AsDouble(0.0);
+        int cid = Gml::GetInstVar(instId, "card_index").AsInt(-1);
         rawGroups[grp].push_back({instId, xx, cid});
     }
 
@@ -457,12 +457,12 @@ void CaptureDeckMenuGroups() {
 void UpdateDeckVerticalScrollInput() {
     if (!g_DeckLayoutReady) return;
 
-    double mx = YYTK::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-    double my = YYTK::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-    bool wheelUp   = YYTK::CallBuiltin("mouse_wheel_up",   {}).AsDouble() > 0.5;
-    bool wheelDown = YYTK::CallBuiltin("mouse_wheel_down", {}).AsDouble() > 0.5;
-    bool mbPressed = YYTK::CallBuiltin("mouse_check_button_pressed", {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
-    bool mbHeld    = YYTK::CallBuiltin("mouse_check_button",         {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
+    double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    bool wheelUp   = Gml::CallBuiltin("mouse_wheel_up",   {}).AsDouble() > 0.5;
+    bool wheelDown = Gml::CallBuiltin("mouse_wheel_down", {}).AsDouble() > 0.5;
+    bool mbPressed = Gml::CallBuiltin("mouse_check_button_pressed", {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
+    bool mbHeld    = Gml::CallBuiltin("mouse_check_button",         {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
 
     if (!mbHeld) {
         g_DeckVScrollDragging = false;
@@ -523,9 +523,9 @@ void UpdateDeckVerticalScrollInput() {
 
 void RefreshDeckCounters(CInstance* menuInst) {
     if (!menuInst) return;
-    RValue arrMax  = YYTK::GetInstVar(menuInst, "type_card_max");
-    RValue arrTake = YYTK::GetInstVar(menuInst, "type_card_take");
-    RValue arrMin  = YYTK::GetInstVar(menuInst, "type_card_min");
+    RValue arrMax  = Gml::GetInstVar(menuInst, "type_card_max");
+    RValue arrTake = Gml::GetInstVar(menuInst, "type_card_take");
+    RValue arrMin  = Gml::GetInstVar(menuInst, "type_card_min");
     bool hasMax  = ((arrMax.Kind  & 0x0FFFFFF) == VALUE_ARRAY);
     bool hasTake = ((arrTake.Kind & 0x0FFFFFF) == VALUE_ARRAY);
     bool hasMin  = ((arrMin.Kind  & 0x0FFFFFF) == VALUE_ARRAY);
@@ -533,15 +533,15 @@ void RefreshDeckCounters(CInstance* menuInst) {
     for (int g = 0; g < DECK_GROUP_COUNT; ++g) {
         int key = DeckMenuTypeKeyForGroup(g);
         if (key < 0) continue; // Group 4 (Golden) uses star medallion instead of counts
-        if (hasMax)  g_DeckTypeMax[g]  = YYTK::CallBuiltin("array_get", {arrMax,  RValue::FromDouble(static_cast<double>(key))}).AsInt(0);
-        if (hasTake) g_DeckTypeTake[g] = YYTK::CallBuiltin("array_get", {arrTake, RValue::FromDouble(static_cast<double>(key))}).AsInt(0);
-        if (hasMin)  g_DeckTypeMin[g]  = YYTK::CallBuiltin("array_get", {arrMin,  RValue::FromDouble(static_cast<double>(key))}).AsInt(0);
+        if (hasMax)  g_DeckTypeMax[g]  = Gml::CallBuiltin("array_get", {arrMax,  RValue::FromDouble(static_cast<double>(key))}).AsInt(0);
+        if (hasTake) g_DeckTypeTake[g] = Gml::CallBuiltin("array_get", {arrTake, RValue::FromDouble(static_cast<double>(key))}).AsInt(0);
+        if (hasMin)  g_DeckTypeMin[g]  = Gml::CallBuiltin("array_get", {arrMin,  RValue::FromDouble(static_cast<double>(key))}).AsInt(0);
 
         if (!hasTake) {
             int activeCnt = 0;
             for (const auto& e : g_DeckGroups[g].cards) {
-                if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(e.instId)}).AsDouble() > 0.5 &&
-                    YYTK::GetInstVar(e.instId, "activate").AsDouble(0.0) > 0.5) {
+                if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(e.instId)}).AsDouble() > 0.5 &&
+                    Gml::GetInstVar(e.instId, "activate").AsDouble(0.0) > 0.5) {
                     ++activeCnt;
                 }
             }
@@ -549,12 +549,12 @@ void RefreshDeckCounters(CInstance* menuInst) {
         }
     }
 
-    g_DeckCardMin = YYTK::GetInstVar(menuInst, "card_min").AsInt(g_DeckCardMin);
-    g_DeckSum     = YYTK::GetInstVar(menuInst, "deck_sum").AsInt(g_DeckSum);
-    g_DeckCardMax = YYTK::GetInstVar(menuInst, "card_max").AsInt(g_DeckCardMax);
+    g_DeckCardMin = Gml::GetInstVar(menuInst, "card_min").AsInt(g_DeckCardMin);
+    g_DeckSum     = Gml::GetInstVar(menuInst, "deck_sum").AsInt(g_DeckSum);
+    g_DeckCardMax = Gml::GetInstVar(menuInst, "card_max").AsInt(g_DeckCardMax);
 
     if (!g_LoggedDeckCounters) {
-        YYTK::Log(CLR_AQUA,
+        Gml::Log(CLR_AQUA,
                   "Deck counters (hasArr=%d/%d/%d): Road=%d/%d/%d Roadside=%d/%d/%d Land=%d/%d/%d Spec=%d/%d/%d Gold=%zu cards Total=%d/%d/%d",
                   hasMax ? 1 : 0, hasTake ? 1 : 0, hasMin ? 1 : 0,
                   g_DeckTypeMax[0], g_DeckTypeTake[0], g_DeckTypeMin[0],
@@ -570,10 +570,10 @@ void RefreshDeckCounters(CInstance* menuInst) {
 void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
     g_DeckMenuActive = true;
     if (menuInst) {
-        g_DeckMenuX = YYTK::GetInstVar(menuInst, "x").AsDouble(12.0);
-        g_DeckMenuY = YYTK::GetInstVar(menuInst, "y").AsDouble(10.0);
+        g_DeckMenuX = Gml::GetInstVar(menuInst, "x").AsDouble(12.0);
+        g_DeckMenuY = Gml::GetInstVar(menuInst, "y").AsDouble(10.0);
         if (!g_LoggedDeckMenuGeom) {
-            YYTK::Log(CLR_AQUA, "o_camp_deck_menu origin = (%.0f, %.0f)", g_DeckMenuX, g_DeckMenuY);
+            Gml::Log(CLR_AQUA, "o_camp_deck_menu origin = (%.0f, %.0f)", g_DeckMenuX, g_DeckMenuY);
             g_LoggedDeckMenuGeom = true;
         }
     }
@@ -584,27 +584,27 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
     EnsureBottomBadgeSprite(menuInst);
     CaptureLiveBottomBadge(menuInst);
 
-    RValue prevColor  = YYTK::CallBuiltin("draw_get_color", {});
-    RValue prevAlpha  = YYTK::CallBuiltin("draw_get_alpha", {});
-    RValue prevHalign = YYTK::CallBuiltin("draw_get_halign", {});
-    RValue prevValign = YYTK::CallBuiltin("draw_get_valign", {});
-    RValue prevFont   = YYTK::CallBuiltin("draw_get_font", {});
+    RValue prevColor  = Gml::CallBuiltin("draw_get_color", {});
+    RValue prevAlpha  = Gml::CallBuiltin("draw_get_alpha", {});
+    RValue prevHalign = Gml::CallBuiltin("draw_get_halign", {});
+    RValue prevValign = Gml::CallBuiltin("draw_get_valign", {});
+    RValue prevFont   = Gml::CallBuiltin("draw_get_font", {});
 
     auto drawRect = [](double x1, double y1, double x2, double y2, bool outline, double col) {
-        YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(col)});
-        YYTK::CallBuiltin("draw_rectangle", {
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(col)});
+        Gml::CallBuiltin("draw_rectangle", {
             RValue::FromDouble(x1), RValue::FromDouble(y1),
             RValue::FromDouble(x2), RValue::FromDouble(y2),
             RValue::FromBool(outline)
         });
     };
 
-    CInstance* drawSelf = menuInst ? menuInst : YYTK::GlobalInst();
+    CInstance* drawSelf = menuInst ? menuInst : Gml::GlobalInst();
 
     // Draw Loop Hero's native s_buildingmenu interior (flat untextured red slate +
     // crisp 1px black border + real grey stone scrollbar backdrop channel).
-    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
-    YYTK::CallBuiltin("draw_sprite_part", {
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+    Gml::CallBuiltin("draw_sprite_part", {
         RValue::FromDouble(static_cast<double>(SPR_S_BUILDINGMENU)),
         RValue::FromDouble(0.0),
         RValue::FromDouble(7.0),
@@ -616,8 +616,8 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
     }, drawSelf, drawSelf);
 
     if (EnsureDeckScrollSurface()) {
-        YYTK::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
-        YYTK::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
+        Gml::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(0.0)});
 
         double scrollInt = round(g_DeckScrollY);
 
@@ -633,14 +633,14 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
             drawRect(67.0, divY, 479.0, divY, false, colDivider);
         }
 
-        RValue fontBig = YYTK::GetGlobalVar("font_big");
+        RValue fontBig = Gml::GetGlobalVar("font_big");
         bool hasFontBig = ((fontBig.Kind & 0x0FFFFFF) == VALUE_REAL || (fontBig.Kind & 0x0FFFFFF) == VALUE_INT32 ||
                            (fontBig.Kind & 0x0FFFFFF) == VALUE_INT64) && fontBig.AsDouble(-1.0) >= 0.0;
         if (hasFontBig) {
-            YYTK::CallBuiltin("draw_set_font", {fontBig});
+            Gml::CallBuiltin("draw_set_font", {fontBig});
         }
-        YYTK::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)}); // fa_center
-        YYTK::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)}); // fa_middle
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)}); // fa_center
+        Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)}); // fa_middle
 
         for (int g = 0; g < DECK_GROUP_COUNT; ++g) {
             const DeckGroupLayout& grp = g_DeckGroups[g];
@@ -656,7 +656,7 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
                 if (g_ExtenderTopSpr >= 0 && g_ExtenderMidSpr >= 0 && g_ExtenderBotSpr >= 0) {
                     double stemStartY = topY + 5.0;
                     double stemH = std::max(1.0, botY - stemStartY);
-                    YYTK::CallBuiltin("draw_sprite_ext", {
+                    Gml::CallBuiltin("draw_sprite_ext", {
                         RValue::FromDouble(static_cast<double>(g_ExtenderMidSpr)),
                         RValue::FromDouble(0.0),
                         RValue::FromDouble(extX),
@@ -667,7 +667,7 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
                         RValue::FromDouble(16777215.0),
                         RValue::FromDouble(1.0)
                     }, drawSelf, drawSelf);
-                    YYTK::CallBuiltin("draw_sprite_ext", {
+                    Gml::CallBuiltin("draw_sprite_ext", {
                         RValue::FromDouble(static_cast<double>(g_ExtenderTopSpr)),
                         RValue::FromDouble(0.0),
                         RValue::FromDouble(extX),
@@ -678,7 +678,7 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
                         RValue::FromDouble(16777215.0),
                         RValue::FromDouble(1.0)
                     }, drawSelf, drawSelf);
-                    YYTK::CallBuiltin("draw_sprite_ext", {
+                    Gml::CallBuiltin("draw_sprite_ext", {
                         RValue::FromDouble(static_cast<double>(g_ExtenderBotSpr)),
                         RValue::FromDouble(0.0),
                         RValue::FromDouble(extX),
@@ -701,7 +701,7 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
             }
 
             if (g < 4) {
-                YYTK::CallBuiltin("draw_sprite_ext", {
+                Gml::CallBuiltin("draw_sprite_ext", {
                     RValue::FromDouble(static_cast<double>(SPR_S_CARDCOUNTER)),
                     RValue::FromDouble(0.0),
                     RValue::FromDouble(DECK_MED_X),
@@ -718,20 +718,20 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
                 int minV  = g_DeckTypeMin[g];
                 char numBuf[16];
 
-                YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilverText)});
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilverText)});
                 snprintf(numBuf, sizeof(numBuf), "%d", maxV);
-                YYTK::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 11.0), YYTK::MakeString(numBuf)});
+                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 11.0), Gml::MakeString(numBuf)});
 
                 bool bad = (takeV < minV || takeV > maxV);
-                YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(bad ? colCountBad : colWhite)});
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(bad ? colCountBad : colWhite)});
                 snprintf(numBuf, sizeof(numBuf), "%d", takeV);
-                YYTK::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 33.5), YYTK::MakeString(numBuf)});
+                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 33.5), Gml::MakeString(numBuf)});
 
-                YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilverText)});
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilverText)});
                 snprintf(numBuf, sizeof(numBuf), "%d", minV);
-                YYTK::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 56.0), YYTK::MakeString(numBuf)});
+                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 56.0), Gml::MakeString(numBuf)});
             } else if (g_GoldenCounterSpr >= 0) {
-                YYTK::CallBuiltin("draw_sprite_ext", {
+                Gml::CallBuiltin("draw_sprite_ext", {
                     RValue::FromDouble(static_cast<double>(g_GoldenCounterSpr)),
                     RValue::FromDouble(0.0),
                     RValue::FromDouble(DECK_MED_X),
@@ -751,14 +751,14 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
             }
         }
 
-        YYTK::CallBuiltin("surface_reset_target", {});
+        Gml::CallBuiltin("surface_reset_target", {});
     }
 
-    YYTK::CallBuiltin("draw_set_color",  {prevColor});
-    YYTK::CallBuiltin("draw_set_alpha",  {prevAlpha});
-    YYTK::CallBuiltin("draw_set_halign", {prevHalign});
-    YYTK::CallBuiltin("draw_set_valign", {prevValign});
-    YYTK::CallBuiltin("draw_set_font",   {prevFont});
+    Gml::CallBuiltin("draw_set_color",  {prevColor});
+    Gml::CallBuiltin("draw_set_alpha",  {prevAlpha});
+    Gml::CallBuiltin("draw_set_halign", {prevHalign});
+    Gml::CallBuiltin("draw_set_valign", {prevValign});
+    Gml::CallBuiltin("draw_set_font",   {prevFont});
 
     g_DeckCardsDrawnThisFrame = 0;
     g_DeckSurfaceBlittedThisFrame = false;
@@ -766,19 +766,19 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
 
 void BlitDeckScrollViewportAndBar() {
     if (g_DeckScrollSurf < 0 ||
-        YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() < 0.5) {
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() < 0.5) {
         return;
     }
 
-    RValue prevColor  = YYTK::CallBuiltin("draw_get_color", {});
-    RValue prevAlpha  = YYTK::CallBuiltin("draw_get_alpha", {});
-    RValue prevHalign = YYTK::CallBuiltin("draw_get_halign", {});
-    RValue prevValign = YYTK::CallBuiltin("draw_get_valign", {});
-    RValue prevFont   = YYTK::CallBuiltin("draw_get_font", {});
+    RValue prevColor  = Gml::CallBuiltin("draw_get_color", {});
+    RValue prevAlpha  = Gml::CallBuiltin("draw_get_alpha", {});
+    RValue prevHalign = Gml::CallBuiltin("draw_get_halign", {});
+    RValue prevValign = Gml::CallBuiltin("draw_get_valign", {});
+    RValue prevFont   = Gml::CallBuiltin("draw_get_font", {});
 
-    CInstance* drawSelf = YYTK::GlobalInst();
-    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
-    YYTK::CallBuiltin("draw_surface_part", {
+    CInstance* drawSelf = Gml::GlobalInst();
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+    Gml::CallBuiltin("draw_surface_part", {
         RValue::FromDouble(static_cast<double>(g_DeckScrollSurf)),
         RValue::FromDouble(DECK_VP_X1),
         RValue::FromDouble(DECK_VP_Y1),
@@ -791,14 +791,14 @@ void BlitDeckScrollViewportAndBar() {
     // Draw the exact live vanilla bottom total-counter badge (including font, spacing,
     // colors, and animated s_signal warning) ON TOP of scrolled cards.
     if (g_BottomBadgeCapturedThisFrame && g_BottomBadgeLiveSurf >= 0 &&
-        YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))}).AsDouble() > 0.5) {
-        YYTK::CallBuiltin("draw_surface", {
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf))}).AsDouble() > 0.5) {
+        Gml::CallBuiltin("draw_surface", {
             RValue::FromDouble(static_cast<double>(g_BottomBadgeLiveSurf)),
             RValue::FromDouble(DECK_BADGE_X),
             RValue::FromDouble(DECK_BADGE_Y)
         });
     } else if (g_BottomBadgeSpr >= 0) {
-        YYTK::CallBuiltin("draw_sprite_ext", {
+        Gml::CallBuiltin("draw_sprite_ext", {
             RValue::FromDouble(static_cast<double>(g_BottomBadgeSpr)),
             RValue::FromDouble(0.0),
             RValue::FromDouble(DECK_BADGE_X),
@@ -810,44 +810,44 @@ void BlitDeckScrollViewportAndBar() {
             RValue::FromDouble(1.0)
         }, drawSelf, drawSelf);
 
-        RValue fontBig = YYTK::GetGlobalVar("font_big");
+        RValue fontBig = Gml::GetGlobalVar("font_big");
         bool hasFontBig = ((fontBig.Kind & 0x0FFFFFF) == VALUE_REAL || (fontBig.Kind & 0x0FFFFFF) == VALUE_INT32 ||
                            (fontBig.Kind & 0x0FFFFFF) == VALUE_INT64) && fontBig.AsDouble(-1.0) >= 0.0;
         if (hasFontBig) {
-            YYTK::CallBuiltin("draw_set_font", {fontBig});
+            Gml::CallBuiltin("draw_set_font", {fontBig});
         }
-        YYTK::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)}); // fa_center
-        YYTK::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)}); // fa_middle
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)}); // fa_center
+        Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)}); // fa_middle
 
         char numBuf[16];
-        YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(159, 160, 137))});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(159, 160, 137))});
         snprintf(numBuf, sizeof(numBuf), "%d", g_DeckCardMin);
-        YYTK::CallBuiltin("draw_text", {RValue::FromDouble(235.0), RValue::FromDouble(317.0), YYTK::MakeString(numBuf)});
+        Gml::CallBuiltin("draw_text", {RValue::FromDouble(235.0), RValue::FromDouble(317.0), Gml::MakeString(numBuf)});
 
         bool badSum = (g_DeckSum < g_DeckCardMin || g_DeckSum > g_DeckCardMax);
-        YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(badSum ? GmlRgb(205, 102, 39) : GmlRgb(255, 255, 255))});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(badSum ? GmlRgb(205, 102, 39) : GmlRgb(255, 255, 255))});
         snprintf(numBuf, sizeof(numBuf), "%d", g_DeckSum);
-        YYTK::CallBuiltin("draw_text", {RValue::FromDouble(262.0), RValue::FromDouble(315.0), YYTK::MakeString(numBuf)});
+        Gml::CallBuiltin("draw_text", {RValue::FromDouble(262.0), RValue::FromDouble(315.0), Gml::MakeString(numBuf)});
 
-        YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(159, 160, 137))});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(159, 160, 137))});
         snprintf(numBuf, sizeof(numBuf), "%d", g_DeckCardMax);
-        YYTK::CallBuiltin("draw_text", {RValue::FromDouble(289.0), RValue::FromDouble(317.0), YYTK::MakeString(numBuf)});
+        Gml::CallBuiltin("draw_text", {RValue::FromDouble(289.0), RValue::FromDouble(317.0), Gml::MakeString(numBuf)});
     }
 
     // Slide Loop Hero's native s_camp_begunok thumb directly on s_buildingmenu's grey stone backdrop
     if (g_DeckMaxScrollY > 0.5) {
         double usableH = std::max(1.0, (DECK_SB_TRACK_Y2 - DECK_SB_TRACK_Y1) - DECK_SB_THUMB_H);
         double thumbY = round(DECK_SB_TRACK_Y1 + usableH * (g_DeckScrollY / g_DeckMaxScrollY));
-        double mx = YYTK::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-        double my = YYTK::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+        double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+        double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
         bool thumbHot = PointInRect(mx, my, DECK_SB_X - 1.0, thumbY - 1.0, DECK_SB_X + DECK_SB_W + 1.0, thumbY + DECK_SB_THUMB_H + 1.0);
 
-        int maxFrames = YYTK::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(SPR_S_CAMP_BEGUNOK))}).AsInt(1);
+        int maxFrames = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(SPR_S_CAMP_BEGUNOK))}).AsInt(1);
         int subImg = 0;
         if (g_DeckVScrollDragging && maxFrames >= 3) subImg = 2;
         else if (thumbHot && maxFrames >= 2)         subImg = 1;
 
-        YYTK::CallBuiltin("draw_sprite_ext", {
+        Gml::CallBuiltin("draw_sprite_ext", {
             RValue::FromDouble(static_cast<double>(SPR_S_CAMP_BEGUNOK)),
             RValue::FromDouble(static_cast<double>(subImg)),
             RValue::FromDouble(DECK_SB_X),
@@ -860,28 +860,28 @@ void BlitDeckScrollViewportAndBar() {
         }, drawSelf, drawSelf);
     }
 
-    YYTK::CallBuiltin("draw_set_color",  {prevColor});
-    YYTK::CallBuiltin("draw_set_alpha",  {prevAlpha});
-    YYTK::CallBuiltin("draw_set_halign", {prevHalign});
-    YYTK::CallBuiltin("draw_set_valign", {prevValign});
-    YYTK::CallBuiltin("draw_set_font",   {prevFont});
+    Gml::CallBuiltin("draw_set_color",  {prevColor});
+    Gml::CallBuiltin("draw_set_alpha",  {prevAlpha});
+    Gml::CallBuiltin("draw_set_halign", {prevHalign});
+    Gml::CallBuiltin("draw_set_valign", {prevValign});
+    Gml::CallBuiltin("draw_set_font",   {prevFont});
 }
 
 void EnsureCustomDeckCardsInCampMenu() {
-    int count = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD))}).AsInt(0);
+    int count = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD))}).AsInt(0);
     if (count <= 0) return;
 
     // Remove any stray standalone o_deck_card created for a paired secondary card
     for (int i = count - 1; i >= 0; --i) {
-        double instId = YYTK::CallBuiltin("instance_find", {
+        double instId = Gml::CallBuiltin("instance_find", {
             RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD)),
             RValue::FromDouble(static_cast<double>(i))
         }).AsDouble(-1.0);
         if (instId <= 0.0) continue;
-        int cid = YYTK::GetInstVar(instId, "card_index").AsInt(-1);
+        int cid = Gml::GetInstVar(instId, "card_index").AsInt(-1);
         const CustomCardDef* cdef = FindCustomCard(cid);
         if (cdef && cdef->isPairedSecondary) {
-            YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(instId), RValue::FromBool(false)});
+            Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(instId), RValue::FromBool(false)});
             --count;
         }
     }
@@ -897,31 +897,31 @@ void EnsureCustomDeckCardsInCampMenu() {
         std::vector<double> rowXs;
 
         for (int i = 0; i < count; ++i) {
-            double instId = YYTK::CallBuiltin("instance_find", {
+            double instId = Gml::CallBuiltin("instance_find", {
                 RValue::FromDouble(static_cast<double>(OBJ_O_DECK_CARD)),
                 RValue::FromDouble(static_cast<double>(i))
             }).AsDouble(-1.0);
             if (instId <= 0.0) continue;
 
-            int num = YYTK::GetInstVar(instId, "num").AsInt(-1);
+            int num = Gml::GetInstVar(instId, "num").AsInt(-1);
             if (num > maxNum) maxNum = num;
 
-            int cid = YYTK::GetInstVar(instId, "card_index").AsInt(-1);
+            int cid = Gml::GetInstVar(instId, "card_index").AsInt(-1);
             if (cid == def.id) {
                 existingInst = instId;
             }
 
-            int ctype = YYTK::GetInstVar(instId, "card_type").AsInt(-1);
+            int ctype = Gml::GetInstVar(instId, "card_type").AsInt(-1);
             if (ctype == def.cardType && cid != def.id) {
-                double xx = YYTK::GetInstVar(instId, "xx").AsDouble(-1.0);
-                double yy = YYTK::GetInstVar(instId, "yy").AsDouble(-1.0);
-                if (xx < 0.0) xx = YYTK::GetInstVar(instId, "x").AsDouble(0.0);
-                if (yy < 0.0) yy = YYTK::GetInstVar(instId, "y").AsDouble(0.0);
+                double xx = Gml::GetInstVar(instId, "xx").AsDouble(-1.0);
+                double yy = Gml::GetInstVar(instId, "yy").AsDouble(-1.0);
+                if (xx < 0.0) xx = Gml::GetInstVar(instId, "x").AsDouble(0.0);
+                if (yy < 0.0) yy = Gml::GetInstVar(instId, "y").AsDouble(0.0);
                 rowXs.push_back(xx);
                 if (xx > maxRowX) {
                     maxRowX = xx;
                     rowY = yy;
-                    refDepth = YYTK::GetInstVar(instId, "depth").AsDouble(-100.0);
+                    refDepth = Gml::GetInstVar(instId, "depth").AsDouble(-100.0);
                 }
             }
         }
@@ -945,22 +945,22 @@ void EnsureCustomDeckCardsInCampMenu() {
         double newY = rowY;
 
         if (existingInst > 0.0) {
-            YYTK::SetInstVar(existingInst, "activate", RValue::FromDouble(def.inDeck ? 1.0 : 0.0));
-            YYTK::SetInstVar(existingInst, "card_new", RValue::FromDouble(0.0));
-            YYTK::SetInstVar(existingInst, "appear",   RValue::FromDouble(1.0));
-            YYTK::SetInstVar(existingInst, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
-            YYTK::SetInstVar(existingInst, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
+            Gml::SetInstVar(existingInst, "activate", RValue::FromDouble(def.inDeck ? 1.0 : 0.0));
+            Gml::SetInstVar(existingInst, "card_new", RValue::FromDouble(0.0));
+            Gml::SetInstVar(existingInst, "appear",   RValue::FromDouble(1.0));
+            Gml::SetInstVar(existingInst, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
+            Gml::SetInstVar(existingInst, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
             if (def.pairedCardId >= 0) {
                 if (const CustomCardDef* paired = FindCustomCard(def.pairedCardId)) {
-                    YYTK::SetInstVar(existingInst, "card_double", RValue::FromDouble(1.0));
-                    YYTK::SetInstVar(existingInst, "name_dub", YYTK::MakeString(paired->name.c_str()));
+                    Gml::SetInstVar(existingInst, "card_double", RValue::FromDouble(1.0));
+                    Gml::SetInstVar(existingInst, "name_dub", Gml::MakeString(paired->name.c_str()));
                 }
             }
-            YYTK::SetInstVar(existingInst, "redraw", RValue::FromDouble(1.0));
+            Gml::SetInstVar(existingInst, "redraw", RValue::FromDouble(1.0));
             continue;
         }
 
-        double newCard = YYTK::CallBuiltin("instance_create_depth", {
+        double newCard = Gml::CallBuiltin("instance_create_depth", {
             RValue::FromDouble(newX),
             RValue::FromDouble(newY),
             RValue::FromDouble(refDepth),
@@ -968,36 +968,36 @@ void EnsureCustomDeckCardsInCampMenu() {
         }).AsDouble(-1.0);
         if (newCard <= 0.0) continue;
 
-        YYTK::SetInstVar(newCard, "x", RValue::FromDouble(newX));
-        YYTK::SetInstVar(newCard, "y", RValue::FromDouble(newY));
-        YYTK::SetInstVar(newCard, "xx", RValue::FromDouble(newX));
-        YYTK::SetInstVar(newCard, "yy", RValue::FromDouble(newY));
-        YYTK::SetInstVar(newCard, "num", RValue::FromDouble(static_cast<double>(maxNum + 1)));
-        YYTK::SetInstVar(newCard, "card_index", RValue::FromDouble(static_cast<double>(def.id)));
-        YYTK::SetInstVar(newCard, "card_double", RValue::FromDouble(0.0));
-        YYTK::SetInstVar(newCard, "locked", RValue::FromDouble(0.0));
-        YYTK::SetInstVar(newCard, "card_new", RValue::FromDouble(0.0));
-        YYTK::SetInstVar(newCard, "activate", RValue::FromDouble(def.inDeck ? 1.0 : 0.0));
-        YYTK::SetInstVar(newCard, "appear", RValue::FromDouble(1.0));
-        YYTK::SetInstVar(newCard, "sh_t", RValue::FromDouble(0.0));
-        YYTK::SetInstVar(newCard, "sh_t_spd", RValue::FromDouble(0.08));
-        YYTK::SetInstVar(newCard, "redraw", RValue::FromDouble(1.0));
+        Gml::SetInstVar(newCard, "x", RValue::FromDouble(newX));
+        Gml::SetInstVar(newCard, "y", RValue::FromDouble(newY));
+        Gml::SetInstVar(newCard, "xx", RValue::FromDouble(newX));
+        Gml::SetInstVar(newCard, "yy", RValue::FromDouble(newY));
+        Gml::SetInstVar(newCard, "num", RValue::FromDouble(static_cast<double>(maxNum + 1)));
+        Gml::SetInstVar(newCard, "card_index", RValue::FromDouble(static_cast<double>(def.id)));
+        Gml::SetInstVar(newCard, "card_double", RValue::FromDouble(0.0));
+        Gml::SetInstVar(newCard, "locked", RValue::FromDouble(0.0));
+        Gml::SetInstVar(newCard, "card_new", RValue::FromDouble(0.0));
+        Gml::SetInstVar(newCard, "activate", RValue::FromDouble(def.inDeck ? 1.0 : 0.0));
+        Gml::SetInstVar(newCard, "appear", RValue::FromDouble(1.0));
+        Gml::SetInstVar(newCard, "sh_t", RValue::FromDouble(0.0));
+        Gml::SetInstVar(newCard, "sh_t_spd", RValue::FromDouble(0.08));
+        Gml::SetInstVar(newCard, "redraw", RValue::FromDouble(1.0));
 
         RValue textArr = BuildCardTextArray(def);
-        YYTK::SetInstVar(newCard, "name", YYTK::MakeString(def.name.c_str()));
-        YYTK::SetInstVar(newCard, "name_dub", YYTK::MakeString(def.name.c_str()));
+        Gml::SetInstVar(newCard, "name", Gml::MakeString(def.name.c_str()));
+        Gml::SetInstVar(newCard, "name_dub", Gml::MakeString(def.name.c_str()));
         if (def.pairedCardId >= 0) {
             if (const CustomCardDef* paired = FindCustomCard(def.pairedCardId)) {
-                YYTK::SetInstVar(newCard, "card_double", RValue::FromDouble(1.0));
-                YYTK::SetInstVar(newCard, "name_dub", YYTK::MakeString(paired->name.c_str()));
+                Gml::SetInstVar(newCard, "card_double", RValue::FromDouble(1.0));
+                Gml::SetInstVar(newCard, "name_dub", Gml::MakeString(paired->name.c_str()));
             }
         }
-        YYTK::SetInstVar(newCard, "text", textArr);
-        YYTK::SetInstVar(newCard, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
-        YYTK::SetInstVar(newCard, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
+        Gml::SetInstVar(newCard, "text", textArr);
+        Gml::SetInstVar(newCard, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
+        Gml::SetInstVar(newCard, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
         ++count;
 
-        YYTK::Log(CLR_GREEN, "Spawned %s o_deck_card (id=%.0f) at (%.0f, %.0f) [row type=%d]",
+        Gml::Log(CLR_GREEN, "Spawned %s o_deck_card (id=%.0f) at (%.0f, %.0f) [row type=%d]",
                   def.name.c_str(), newCard, newX, newY, def.cardType);
     }
 
@@ -1005,43 +1005,43 @@ void EnsureCustomDeckCardsInCampMenu() {
 }
 
 void SpawnCustomCardInHand(const CustomCardDef& def) {
-    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0 ||
-        !DsListExists(YYTK::GetGlobalVar("road_list").AsDouble(-1.0)) ||
-        YYTK::GetGlobalVar("menu_open").AsDouble(0.0) > 0.5) {
-        YYTK::Log(CLR_YELLOW, "Ignoring %s hotkey outside active expedition.", def.name.c_str());
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0 ||
+        !DsListExists(Gml::GetGlobalVar("road_list").AsDouble(-1.0)) ||
+        Gml::GetGlobalVar("menu_open").AsDouble(0.0) > 0.5) {
+        Gml::Log(CLR_YELLOW, "Ignoring %s hotkey outside active expedition.", def.name.c_str());
         return;
     }
 
-    int handCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
-    int maxCards  = YYTK::GetGlobalVar("max_cards").AsInt(12);
+    int handCount = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
+    int maxCards  = Gml::GetGlobalVar("max_cards").AsInt(12);
     if (handCount >= maxCards) {
-        YYTK::Log(CLR_YELLOW, "Hand is full (%d/%d), cannot deal %s.", handCount, maxCards, def.name.c_str());
+        Gml::Log(CLR_YELLOW, "Hand is full (%d/%d), cannot deal %s.", handCount, maxCards, def.name.c_str());
         return;
     }
 
-    YYTK::Log(CLR_AQUA, "Spawning %s into hand (cur=%d, max=%d)...", def.name.c_str(), handCount, maxCards);
-    double cardInst = YYTK::CallBuiltin("instance_create_depth", {
+    Gml::Log(CLR_AQUA, "Spawning %s into hand (cur=%d, max=%d)...", def.name.c_str(), handCount, maxCards);
+    double cardInst = Gml::CallBuiltin("instance_create_depth", {
         RValue::FromDouble(0.0),
         RValue::FromDouble(400.0),
         RValue::FromDouble(-1000.0),
         RValue::FromDouble(static_cast<double>(OBJ_O_CARD))
     }).AsDouble(-1.0);
     if (cardInst <= 0.0) {
-        YYTK::Log(CLR_RED, "instance_create_depth(o_card) failed (id=%.0f).", cardInst);
+        Gml::Log(CLR_RED, "instance_create_depth(o_card) failed (id=%.0f).", cardInst);
         return;
     }
 
     RValue textArr = BuildCardTextArray(def);
-    YYTK::SetInstVar(cardInst, "card_index", RValue::FromDouble(static_cast<double>(def.id)));
-    YYTK::SetInstVar(cardInst, "card_number", RValue::FromDouble(static_cast<double>(handCount)));
-    YYTK::SetInstVar(cardInst, "name", YYTK::MakeString(def.name.c_str()));
-    YYTK::SetInstVar(cardInst, "text", textArr);
-    YYTK::SetInstVar(cardInst, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
-    YYTK::SetInstVar(cardInst, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
-    YYTK::SetInstVar(cardInst, "redraw", RValue::FromDouble(1.0));
-    YYTK::SetInstVar(cardInst, "appear", RValue::FromDouble(1.0));
+    Gml::SetInstVar(cardInst, "card_index", RValue::FromDouble(static_cast<double>(def.id)));
+    Gml::SetInstVar(cardInst, "card_number", RValue::FromDouble(static_cast<double>(handCount)));
+    Gml::SetInstVar(cardInst, "name", Gml::MakeString(def.name.c_str()));
+    Gml::SetInstVar(cardInst, "text", textArr);
+    Gml::SetInstVar(cardInst, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
+    Gml::SetInstVar(cardInst, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
+    Gml::SetInstVar(cardInst, "redraw", RValue::FromDouble(1.0));
+    Gml::SetInstVar(cardInst, "appear", RValue::FromDouble(1.0));
 
-    YYTK::Log(CLR_AQUA, "Dealt %s card into hand (slot %d, id=%.0f).", def.name.c_str(), handCount, cardInst);
+    Gml::Log(CLR_AQUA, "Dealt %s card into hand (slot %d, id=%.0f).", def.name.c_str(), handCount, cardInst);
 }
 
 } // namespace CustomCardMod

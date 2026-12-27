@@ -193,7 +193,7 @@ int g_BBWaitFrames = 0;
 // Path & JSON helpers
 // ---------------------------------------------------------------------------
 void GetAutoTestPath(char* out, size_t cap, const char* relName) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\%s", YYTK::g_ExeDir, relName);
+    snprintf(out, cap, "%s\\Assets\\CustomCard\\%s", Gml::g_ExeDir, relName);
 }
 
 void AppendJsonEscapedAT(std::string& out, const std::string& s) {
@@ -228,10 +228,10 @@ void RecordCheck(const char* name, const char* status, const std::string& detail
     c.detail = detail;
     g_ATChecks.push_back(c);
 
-    YYTKColor col = CLR_GREEN;
+    Color col = CLR_GREEN;
     if (c.status == "FAIL") col = CLR_RED;
     else if (c.status == "SKIP") col = CLR_YELLOW;
-    YYTK::Log(col, "[AutoTest] %s %s: %s", c.status.c_str(), c.name.c_str(), c.detail.c_str());
+    Gml::Log(col, "[AutoTest] %s %s: %s", c.status.c_str(), c.name.c_str(), c.detail.c_str());
 }
 
 void RecordBool(const char* name, bool ok, const std::string& detail) {
@@ -292,23 +292,23 @@ void WriteAutoTestReport() {
 
     FILE* f = fopen(tmpPath, "wb");
     if (!f) {
-        YYTK::Log(CLR_RED, "[AutoTest] Failed to open %s for writing.", tmpPath);
+        Gml::Log(CLR_RED, "[AutoTest] Failed to open %s for writing.", tmpPath);
         return;
     }
     size_t written = fwrite(json.data(), 1, json.size(), f);
     fclose(f);
     if (written != json.size()) {
         DeleteFileA(tmpPath);
-        YYTK::Log(CLR_RED, "[AutoTest] Short write on %s.", tmpPath);
+        Gml::Log(CLR_RED, "[AutoTest] Short write on %s.", tmpPath);
         return;
     }
     if (!MoveFileExA(tmpPath, reportPath, MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileA(tmpPath);
-        YYTK::Log(CLR_RED, "[AutoTest] MoveFileExA failed for %s (err=%lu).",
+        Gml::Log(CLR_RED, "[AutoTest] MoveFileExA failed for %s (err=%lu).",
                   reportPath, static_cast<unsigned long>(GetLastError()));
         return;
     }
-    YYTK::Log(CLR_AQUA, "[AutoTest] Wrote report: %s (pass=%d, fail=%d, skip=%d, yy_errors=%d)",
+    Gml::Log(CLR_AQUA, "[AutoTest] Wrote report: %s (pass=%d, fail=%d, skip=%d, yy_errors=%d)",
               reportPath, passed, failed, skipped, g_AutoTestYYErrorCount);
 }
 
@@ -317,17 +317,17 @@ void WriteAutoTestReport() {
 bool CaptureGameScreenshotNow(const char* fileName) {
     if (!g_ATCaptureScreenshots || !fileName || !fileName[0]) return false;
 
-    int targetSurf = YYTK::CallBuiltin("surface_get_target", {}).AsInt(-1);
-    RValue appRv = YYTK::GetGlobalVar("application_surface");
+    int targetSurf = Gml::CallBuiltin("surface_get_target", {}).AsInt(-1);
+    RValue appRv = Gml::GetGlobalVar("application_surface");
     int appSurf = appRv.AsInt(-1);
     bool targetOk = (targetSurf >= 0) &&
-                    (YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(targetSurf))}).AsDouble() > 0.5);
+                    (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(targetSurf))}).AsDouble() > 0.5);
     bool appOk = (appSurf >= 0) &&
-                 (YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(appSurf))}).AsDouble() > 0.5);
-    bool s0Ok = (YYTK::CallBuiltin("surface_exists", {RValue::FromDouble(0.0)}).AsDouble() > 0.5);
+                 (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(appSurf))}).AsDouble() > 0.5);
+    bool s0Ok = (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(0.0)}).AsDouble() > 0.5);
 
     if (!g_LoggedShotDiag) {
-        YYTK::Log(CLR_AQUA, "[AutoTest] Surface diag: target=%d(ok=%d) app=%d(kind=0x%X,ok=%d) s0(ok=%d)",
+        Gml::Log(CLR_AQUA, "[AutoTest] Surface diag: target=%d(ok=%d) app=%d(kind=0x%X,ok=%d) s0(ok=%d)",
                   targetSurf, targetOk ? 1 : 0, appSurf, appRv.Kind, appOk ? 1 : 0, s0Ok ? 1 : 0);
         g_LoggedShotDiag = true;
     }
@@ -339,7 +339,7 @@ bool CaptureGameScreenshotNow(const char* fileName) {
 
     if (surf < 0) {
         // Fallback: capture client area from the Loop Hero window via Win32 GDI BitBlt
-        RValue hwndRv = YYTK::CallBuiltin("window_handle", {});
+        RValue hwndRv = Gml::CallBuiltin("window_handle", {});
         HWND hwnd = nullptr;
         if ((hwndRv.Kind & 0x0FFFFFF) == VALUE_PTR) hwnd = static_cast<HWND>(hwndRv.Pointer);
         else hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(hwndRv.AsInt(0)));
@@ -378,18 +378,18 @@ bool CaptureGameScreenshotNow(const char* fileName) {
                                 rgba[i * 4u + 3u] = 255u;
                             }
                             char outPath[MAX_PATH];
-                            snprintf(outPath, sizeof(outPath), "%s\\Assets\\CustomCard\\autotest_screens\\%s", YYTK::g_ExeDir, fileName);
+                            snprintf(outPath, sizeof(outPath), "%s\\Assets\\CustomCard\\autotest_screens\\%s", Gml::g_ExeDir, fileName);
                             bool wrote = WriteRgbaPngFile(outPath, w, h, rgba.data());
                             DeleteObject(hbm);
                             DeleteDC(hdcMem);
                             ReleaseDC(hwnd, hdcWin);
                             if (wrote) {
                                 g_ATScreenshots.emplace_back(fileName);
-                                YYTK::Log(CLR_AQUA, "[AutoTest] Captured screenshot via BitBlt %s (%dx%d).", fileName, w, h);
+                                Gml::Log(CLR_AQUA, "[AutoTest] Captured screenshot via BitBlt %s (%dx%d).", fileName, w, h);
                                 return true;
                             }
                         } else {
-                            YYTK::Log(CLR_YELLOW, "[AutoTest] BitBlt failed for %s (hwnd=%p, %dx%d, err=%lu).",
+                            Gml::Log(CLR_YELLOW, "[AutoTest] BitBlt failed for %s (hwnd=%p, %dx%d, err=%lu).",
                                       fileName, static_cast<void*>(hwnd), w, h, static_cast<unsigned long>(GetLastError()));
                             DeleteObject(hbm);
                         }
@@ -397,36 +397,36 @@ bool CaptureGameScreenshotNow(const char* fileName) {
                     DeleteDC(hdcMem);
                     ReleaseDC(hwnd, hdcWin);
                 } else {
-                    YYTK::Log(CLR_YELLOW, "[AutoTest] BitBlt skipped for %s: invalid rect %dx%d (hwnd=%p).",
+                    Gml::Log(CLR_YELLOW, "[AutoTest] BitBlt skipped for %s: invalid rect %dx%d (hwnd=%p).",
                               fileName, w, h, static_cast<void*>(hwnd));
                 }
             }
         } else {
-            YYTK::Log(CLR_YELLOW, "[AutoTest] BitBlt skipped for %s: hwnd invalid (%p).", fileName, static_cast<void*>(hwnd));
+            Gml::Log(CLR_YELLOW, "[AutoTest] BitBlt skipped for %s: hwnd invalid (%p).", fileName, static_cast<void*>(hwnd));
         }
-        YYTK::Log(CLR_YELLOW, "[AutoTest] Screenshot skipped (%s): no surface or window capture available.", fileName);
+        Gml::Log(CLR_YELLOW, "[AutoTest] Screenshot skipped (%s): no surface or window capture available.", fileName);
         return false;
     }
 
-    int w = YYTK::CallBuiltin("surface_get_width",  {RValue::FromDouble(static_cast<double>(surf))}).AsInt(0);
-    int h = YYTK::CallBuiltin("surface_get_height", {RValue::FromDouble(static_cast<double>(surf))}).AsInt(0);
+    int w = Gml::CallBuiltin("surface_get_width",  {RValue::FromDouble(static_cast<double>(surf))}).AsInt(0);
+    int h = Gml::CallBuiltin("surface_get_height", {RValue::FromDouble(static_cast<double>(surf))}).AsInt(0);
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096) {
-        YYTK::Log(CLR_YELLOW, "[AutoTest] Screenshot skipped (%s): invalid surface size %dx%d.", fileName, w, h);
+        Gml::Log(CLR_YELLOW, "[AutoTest] Screenshot skipped (%s): invalid surface size %dx%d.", fileName, w, h);
         return false;
     }
 
     size_t totalBytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4u;
-    int buf = YYTK::CallBuiltin("buffer_create", {
+    int buf = Gml::CallBuiltin("buffer_create", {
         RValue::FromDouble(static_cast<double>(totalBytes)),
         RValue::FromDouble(0.0), // buffer_fixed
         RValue::FromDouble(1.0)  // alignment 1
     }).AsInt(-1);
     if (buf < 0) {
-        YYTK::Log(CLR_YELLOW, "[AutoTest] Screenshot skipped (%s): buffer_create failed.", fileName);
+        Gml::Log(CLR_YELLOW, "[AutoTest] Screenshot skipped (%s): buffer_create failed.", fileName);
         return false;
     }
 
-    YYTK::CallBuiltin("buffer_get_surface", {
+    Gml::CallBuiltin("buffer_get_surface", {
         RValue::FromDouble(static_cast<double>(buf)),
         RValue::FromDouble(static_cast<double>(surf)),
         RValue::FromDouble(0.0)
@@ -434,14 +434,14 @@ bool CaptureGameScreenshotNow(const char* fileName) {
 
     std::vector<uint8_t> pixels;
     const uint8_t* ptr = nullptr;
-    RValue addr = YYTK::CallBuiltin("buffer_get_address", {RValue::FromDouble(static_cast<double>(buf))});
+    RValue addr = Gml::CallBuiltin("buffer_get_address", {RValue::FromDouble(static_cast<double>(buf))});
     if ((addr.Kind & 0x0FFFFFF) == VALUE_PTR && addr.Pointer) {
         ptr = static_cast<const uint8_t*>(addr.Pointer);
     } else {
         pixels.resize(totalBytes, 0);
         for (size_t i = 0; i < totalBytes; ++i) {
             pixels[i] = static_cast<uint8_t>(
-                YYTK::CallBuiltin("buffer_peek", {
+                Gml::CallBuiltin("buffer_peek", {
                     RValue::FromDouble(static_cast<double>(buf)),
                     RValue::FromDouble(static_cast<double>(i)),
                     RValue::FromDouble(1.0) // buffer_u8
@@ -452,16 +452,16 @@ bool CaptureGameScreenshotNow(const char* fileName) {
     }
 
     char outPath[MAX_PATH];
-    snprintf(outPath, sizeof(outPath), "%s\\Assets\\CustomCard\\autotest_screens\\%s", YYTK::g_ExeDir, fileName);
+    snprintf(outPath, sizeof(outPath), "%s\\Assets\\CustomCard\\autotest_screens\\%s", Gml::g_ExeDir, fileName);
     bool ok = WriteRgbaPngFile(outPath, w, h, ptr);
 
-    YYTK::CallBuiltin("buffer_delete", {RValue::FromDouble(static_cast<double>(buf))});
+    Gml::CallBuiltin("buffer_delete", {RValue::FromDouble(static_cast<double>(buf))});
 
     if (ok) {
         g_ATScreenshots.emplace_back(fileName);
-        YYTK::Log(CLR_AQUA, "[AutoTest] Captured screenshot %s (surf=%d, %dx%d).", fileName, surf, w, h);
+        Gml::Log(CLR_AQUA, "[AutoTest] Captured screenshot %s (surf=%d, %dx%d).", fileName, surf, w, h);
     } else {
-        YYTK::Log(CLR_RED, "[AutoTest] Failed to write screenshot %s.", outPath);
+        Gml::Log(CLR_RED, "[AutoTest] Failed to write screenshot %s.", outPath);
     }
     return ok;
 }
@@ -477,32 +477,32 @@ bool CaptureGameScreenshot(const char* fileName) {
 // ---------------------------------------------------------------------------
 StatSnapshot TakeStatSnapshot() {
     StatSnapshot s;
-    s.suplBonusHp    = YYTK::GetGlobalVar("supl_38_bonusHP").AsDouble(0.0);
-    s.hpMax          = YYTK::GetGlobalVar("HPmax").AsDouble(0.0);
-    s.hpBonus        = YYTK::GetGlobalVar("HPbonus").AsDouble(1.0);
-    s.attMag         = YYTK::GetGlobalVar("ATTmagbonus").AsDouble(0.0);
-    s.meadowHeal     = YYTK::GetGlobalVar("meadow_heal").AsDouble(0.0);
-    s.xpBonus        = YYTK::GetGlobalVar("XPbonus").AsDouble(0.0);
-    s.attSpdFoeOasis = YYTK::GetGlobalVar("ATTSPDfoe_oasis").AsDouble(1.0);
-    s.attSpdBonus    = YYTK::GetGlobalVar("ATTSPDbonus").AsDouble(0.0);
-    s.itmAtt         = YYTK::GetGlobalVar("ITM_ATT").AsDouble(0.0);
-    s.itmDmg         = YYTK::GetGlobalVar("ITM_DMG").AsDouble(0.0);
-    s.itemDmgAll     = YYTK::GetGlobalVar("ITEM_DMGALL").AsDouble(0.0);
-    s.itmDef         = YYTK::GetGlobalVar("ITM_DEF").AsDouble(0.0);
-    s.defTotal       = YYTK::GetGlobalVar("DEF").AsDouble(0.0);
-    s.itmHpMag       = YYTK::GetGlobalVar("ITM_HPmag").AsDouble(0.0);
-    s.itmReturnDmg   = YYTK::GetGlobalVar("ITM_RETURNDMG").AsDouble(0.0);
-    s.itemRegen      = YYTK::GetGlobalVar("ITEM_REGEN").AsDouble(0.0);
-    s.itmVamp        = YYTK::GetGlobalVar("ITM_VAMP").AsDouble(0.0);
-    s.itemEvade      = YYTK::GetGlobalVar("ITEM_EVADE").AsDouble(0.0);
-    s.itmEvade       = YYTK::GetGlobalVar("ITM_EVADE").AsDouble(0.0);
-    s.itemCounter    = YYTK::GetGlobalVar("ITEM_COUNTER").AsDouble(0.0);
-    s.itmCritChan    = YYTK::GetGlobalVar("ITM_CRITCHAN").AsDouble(0.0);
-    s.itmCritPerc    = YYTK::GetGlobalVar("ITM_CRITPERC").AsDouble(0.0);
-    s.itmSkelMax     = YYTK::GetGlobalVar("ITM_SKELMAX").AsDouble(0.0);
-    s.itmSkelPower   = YYTK::GetGlobalVar("ITM_SKELPOWER").AsDouble(0.0);
-    s.itmSkelProf    = YYTK::GetGlobalVar("ITM_SKELPROF").AsDouble(0.0);
-    s.itmLvlPlus     = YYTK::GetGlobalVar("ITM_LVLPLUS").AsDouble(0.0);
+    s.suplBonusHp    = Gml::GetGlobalVar("supl_38_bonusHP").AsDouble(0.0);
+    s.hpMax          = Gml::GetGlobalVar("HPmax").AsDouble(0.0);
+    s.hpBonus        = Gml::GetGlobalVar("HPbonus").AsDouble(1.0);
+    s.attMag         = Gml::GetGlobalVar("ATTmagbonus").AsDouble(0.0);
+    s.meadowHeal     = Gml::GetGlobalVar("meadow_heal").AsDouble(0.0);
+    s.xpBonus        = Gml::GetGlobalVar("XPbonus").AsDouble(0.0);
+    s.attSpdFoeOasis = Gml::GetGlobalVar("ATTSPDfoe_oasis").AsDouble(1.0);
+    s.attSpdBonus    = Gml::GetGlobalVar("ATTSPDbonus").AsDouble(0.0);
+    s.itmAtt         = Gml::GetGlobalVar("ITM_ATT").AsDouble(0.0);
+    s.itmDmg         = Gml::GetGlobalVar("ITM_DMG").AsDouble(0.0);
+    s.itemDmgAll     = Gml::GetGlobalVar("ITEM_DMGALL").AsDouble(0.0);
+    s.itmDef         = Gml::GetGlobalVar("ITM_DEF").AsDouble(0.0);
+    s.defTotal       = Gml::GetGlobalVar("DEF").AsDouble(0.0);
+    s.itmHpMag       = Gml::GetGlobalVar("ITM_HPmag").AsDouble(0.0);
+    s.itmReturnDmg   = Gml::GetGlobalVar("ITM_RETURNDMG").AsDouble(0.0);
+    s.itemRegen      = Gml::GetGlobalVar("ITEM_REGEN").AsDouble(0.0);
+    s.itmVamp        = Gml::GetGlobalVar("ITM_VAMP").AsDouble(0.0);
+    s.itemEvade      = Gml::GetGlobalVar("ITEM_EVADE").AsDouble(0.0);
+    s.itmEvade       = Gml::GetGlobalVar("ITM_EVADE").AsDouble(0.0);
+    s.itemCounter    = Gml::GetGlobalVar("ITEM_COUNTER").AsDouble(0.0);
+    s.itmCritChan    = Gml::GetGlobalVar("ITM_CRITCHAN").AsDouble(0.0);
+    s.itmCritPerc    = Gml::GetGlobalVar("ITM_CRITPERC").AsDouble(0.0);
+    s.itmSkelMax     = Gml::GetGlobalVar("ITM_SKELMAX").AsDouble(0.0);
+    s.itmSkelPower   = Gml::GetGlobalVar("ITM_SKELPOWER").AsDouble(0.0);
+    s.itmSkelProf    = Gml::GetGlobalVar("ITM_SKELPROF").AsDouble(0.0);
+    s.itmLvlPlus     = Gml::GetGlobalVar("ITM_LVLPLUS").AsDouble(0.0);
     return s;
 }
 
@@ -595,7 +595,7 @@ double SpawnTestNotRoadTile(int gx, int gy, int cardId) {
     double wy = static_cast<double>(gy) * 25.0;
     double depth = g_BoardGrid.valid ? g_BoardGrid.DepthForY(wy) : -wy;
 
-    double tid = YYTK::CallBuiltin("instance_create_depth", {
+    double tid = Gml::CallBuiltin("instance_create_depth", {
         RValue::FromDouble(wx),
         RValue::FromDouble(wy),
         RValue::FromDouble(depth),
@@ -603,21 +603,21 @@ double SpawnTestNotRoadTile(int gx, int gy, int cardId) {
     }).AsDouble(-1.0);
     if (tid <= 0.0) return -1.0;
 
-    YYTK::SetInstVar(tid, "road_scale",   RValue::FromDouble(1.0));
-    YYTK::SetInstVar(tid, "appear_timer", RValue::FromDouble(0.0));
-    YYTK::SetInstVar(tid, "image_index",  RValue::FromDouble(0.0));
+    Gml::SetInstVar(tid, "road_scale",   RValue::FromDouble(1.0));
+    Gml::SetInstVar(tid, "appear_timer", RValue::FromDouble(0.0));
+    Gml::SetInstVar(tid, "image_index",  RValue::FromDouble(0.0));
 
     if (const CustomCardDef* def = FindCustomCard(cardId)) {
         ApplyCustomTileVars(tid, *def);
-        YYTK::SetInstVar(tid, "transform", RValue::FromDouble(static_cast<double>(def->id)));
+        Gml::SetInstVar(tid, "transform", RValue::FromDouble(static_cast<double>(def->id)));
     } else {
-        YYTK::SetInstVar(tid, "road_index",   RValue::FromDouble(static_cast<double>(cardId)));
-        YYTK::SetInstVar(tid, "img",          RValue::FromDouble(static_cast<double>(cardId)));
-        YYTK::SetInstVar(tid, "transform",    RValue::FromDouble(static_cast<double>(cardId)));
-        YYTK::SetInstVar(tid, "roaddraw",     RValue::FromDouble(-1.0));
-        YYTK::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
-        YYTK::SetInstVar(tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
-        YYTK::SetInstVar(tid, "spr_chb",      RValue::FromDouble(static_cast<double>(SPR_S_LANDS_BUILD)));
+        Gml::SetInstVar(tid, "road_index",   RValue::FromDouble(static_cast<double>(cardId)));
+        Gml::SetInstVar(tid, "img",          RValue::FromDouble(static_cast<double>(cardId)));
+        Gml::SetInstVar(tid, "transform",    RValue::FromDouble(static_cast<double>(cardId)));
+        Gml::SetInstVar(tid, "roaddraw",     RValue::FromDouble(-1.0));
+        Gml::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
+        Gml::SetInstVar(tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
+        Gml::SetInstVar(tid, "spr_chb",      RValue::FromDouble(static_cast<double>(SPR_S_LANDS_BUILD)));
     }
 
     SetOccupancyGridAt(gx, gy, static_cast<double>(cardId));
@@ -630,8 +630,8 @@ void DestroyTestNotRoadTile(double tid, int gx, int gy) {
         g_MegaTileCardId.erase(intTid);
         g_MegaFlashAlpha.erase(intTid);
         g_TileFlashAlpha.erase(intTid);
-        if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(tid)}).AsDouble() > 0.5) {
-            YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(tid), RValue::FromBool(false)});
+        if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(tid)}).AsDouble() > 0.5) {
+            Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(tid), RValue::FromBool(false)});
         }
     }
     SetOccupancyGridAt(gx, gy, -1.0, true, 0.0);
@@ -649,9 +649,9 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
         EnsureStatBuildCardListCoversCustomCards();
         EnsureCardDeckCoversCustomCards();
 
-        double campList = YYTK::GetGlobalVar("camp_list").AsDouble(-1.0);
-        double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
-        double statList = YYTK::GetGlobalVar("stat_build_card_list").AsDouble(-1.0);
+        double campList = Gml::GetGlobalVar("camp_list").AsDouble(-1.0);
+        double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
+        double statList = Gml::GetGlobalVar("stat_build_card_list").AsDouble(-1.0);
 
         RestoreStatBuildCardListOriginalSize();
         RestoreCardDeckOriginalSize();
@@ -659,35 +659,35 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
         std::vector<double> strippedOpened;
         StripCustomIdsFromCardsOpened(&strippedOpened);
 
-        int trimmedCamp = DsListExists(campList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1) : -1;
-        int trimmedDeck = DsListExists(deckList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(-1) : -1;
-        int trimmedStat = DsListExists(statList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1) : -1;
+        int trimmedCamp = DsListExists(campList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1) : -1;
+        int trimmedDeck = DsListExists(deckList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(-1) : -1;
+        int trimmedStat = DsListExists(statList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1) : -1;
 
-        double deckLastList = YYTK::GetGlobalVar("card_deck_last").AsDouble(-1.0);
-        int trimmedLast = DsListExists(deckLastList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckLastList)}).AsInt(-1) : -1;
+        double deckLastList = Gml::GetGlobalVar("card_deck_last").AsDouble(-1.0);
+        int trimmedLast = DsListExists(deckLastList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckLastList)}).AsInt(-1) : -1;
         bool lastOk = (!DsListExists(deckLastList) || trimmedLast <= g_OrigCardFaceCount);
 
         bool carddeckOk = true;
         int maxCarddeckSz = -1;
-        RValue decksArr = YYTK::GetGlobalVar("carddeck");
+        RValue decksArr = Gml::GetGlobalVar("carddeck");
         if ((decksArr.Kind & 0x0FFFFFF) == VALUE_ARRAY) {
-            int len = YYTK::CallBuiltin("array_length", {decksArr}).AsInt(0);
+            int len = Gml::CallBuiltin("array_length", {decksArr}).AsInt(0);
             for (int i = 0; i < len; ++i) {
-                double dl = YYTK::CallBuiltin("array_get", {decksArr, RValue::FromDouble(static_cast<double>(i))}).AsDouble(-1.0);
+                double dl = Gml::CallBuiltin("array_get", {decksArr, RValue::FromDouble(static_cast<double>(i))}).AsDouble(-1.0);
                 if (DsListExists(dl)) {
-                    int dsz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(dl)}).AsInt(-1);
+                    int dsz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(dl)}).AsInt(-1);
                     if (dsz > maxCarddeckSz) maxCarddeckSz = dsz;
                     if (dsz > g_OrigCardFaceCount) carddeckOk = false;
                 }
             }
         }
 
-        double openedList = YYTK::GetGlobalVar("cards_opened").AsDouble(-1.0);
+        double openedList = Gml::GetGlobalVar("cards_opened").AsDouble(-1.0);
         int openedLeaked = 0;
         if (DsListExists(openedList)) {
-            int osz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(openedList)}).AsInt(0);
+            int osz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(openedList)}).AsInt(0);
             for (int i = 0; i < osz; ++i) {
-                double val = YYTK::CallBuiltin("ds_list_find_value", {
+                double val = Gml::CallBuiltin("ds_list_find_value", {
                     RValue::FromDouble(openedList),
                     RValue::FromDouble(static_cast<double>(i))
                 }).AsDouble(-1.0);
@@ -700,9 +700,9 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
         EnsureStatBuildCardListCoversCustomCards();
         SyncAllCustomCardsInGlobalDeck();
 
-        int expCamp = DsListExists(campList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1) : -1;
-        int expDeck = DsListExists(deckList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(-1) : -1;
-        int expStat = DsListExists(statList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1) : -1;
+        int expCamp = DsListExists(campList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1) : -1;
+        int expDeck = DsListExists(deckList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(-1) : -1;
+        int expStat = DsListExists(statList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1) : -1;
 
         bool trimOk = (!DsListExists(campList) || (g_OrigCampListSize > 0 && trimmedCamp == g_OrigCampListSize)) &&
                       (!DsListExists(deckList) || (g_OrigCardDeckSize > 0 && trimmedDeck == g_OrigCardDeckSize)) &&
@@ -725,8 +725,8 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
 
     // 2. deck_bag_seeding
     {
-        double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
-        double bagList  = YYTK::GetGlobalVar("_card_list").AsDouble(-1.0);
+        double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
+        double bagList  = Gml::GetGlobalVar("_card_list").AsDouble(-1.0);
         bool ok = true;
         std::string reason;
 
@@ -735,11 +735,11 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
             reason = "card_deck list missing";
         } else {
             SyncAllCustomCardsInGlobalDeck();
-            int deckSz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0);
+            int deckSz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0);
             int enabledCount = 0;
             int transformedDisabled = 0;
             for (const auto& def : g_CustomCards) {
-                double v = (def.id < deckSz) ? YYTK::CallBuiltin("ds_list_find_value", {
+                double v = (def.id < deckSz) ? Gml::CallBuiltin("ds_list_find_value", {
                     RValue::FromDouble(deckList), RValue::FromDouble(static_cast<double>(def.id))
                 }).AsDouble(0.0) : -1.0;
                 if (def.isTransformedOnly) {
@@ -896,7 +896,7 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
             double tidNb   = SpawnTestNotRoadTile(gx + 1, gy, MEADOW_CARD_ID);
             double tidConv = SpawnTestNotRoadTile(gx, gy, convDef->id);
             bool converted = TriggerOnPlaceConvertAdjacent(tidConv, *convDef, selfInst);
-            int nbRidxAfter = YYTK::GetInstVar(tidNb, "road_index").AsInt(-1);
+            int nbRidxAfter = Gml::GetInstVar(tidNb, "road_index").AsInt(-1);
             TriggerBoardStatRecalc(selfInst);
             StatSnapshot s1 = TakeStatSnapshot();
 
@@ -923,8 +923,8 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
     // 6. hand_spawn_and_cleanup
     {
         const CustomCardDef* landDef = FindCustomCardByKey("LandscapeTile", "example_pack");
-        int handBefore = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
-        int maxCards = YYTK::GetGlobalVar("max_cards").AsInt(12);
+        int handBefore = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
+        int maxCards = Gml::GetGlobalVar("max_cards").AsInt(12);
         if (!landDef) {
             RecordCheck("hand_spawn_and_cleanup", "SKIP", "LandscapeTile not loaded");
         } else if (handBefore >= maxCards) {
@@ -932,17 +932,17 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
         } else {
             std::unordered_set<int> prevIds;
             for (int i = 0; i < handBefore; ++i) {
-                double cid = YYTK::CallBuiltin("instance_find", {
+                double cid = Gml::CallBuiltin("instance_find", {
                     RValue::FromDouble(static_cast<double>(OBJ_O_CARD)),
                     RValue::FromDouble(static_cast<double>(i))
                 }).AsDouble(-1.0);
                 if (cid > 0.0) prevIds.insert(static_cast<int>(cid));
             }
             SpawnCustomCardInHand(*landDef);
-            int handAfter = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
+            int handAfter = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
             double createdId = -1.0;
             for (int i = 0; i < handAfter; ++i) {
-                double cid = YYTK::CallBuiltin("instance_find", {
+                double cid = Gml::CallBuiltin("instance_find", {
                     RValue::FromDouble(static_cast<double>(OBJ_O_CARD)),
                     RValue::FromDouble(static_cast<double>(i))
                 }).AsDouble(-1.0);
@@ -951,11 +951,11 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
                     break;
                 }
             }
-            int spawnedCardIdx = (createdId > 0.0) ? YYTK::GetInstVar(createdId, "card_index").AsInt(-1) : -1;
+            int spawnedCardIdx = (createdId > 0.0) ? Gml::GetInstVar(createdId, "card_index").AsInt(-1) : -1;
             if (createdId > 0.0) {
-                YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(createdId), RValue::FromBool(false)});
+                Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(createdId), RValue::FromBool(false)});
             }
-            int handClean = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
+            int handClean = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CARD))}).AsInt(0);
             bool ok = (handAfter == handBefore + 1) && (spawnedCardIdx == landDef->id) && (handClean == handBefore);
             char detail[160];
             snprintf(detail, sizeof(detail), "hand=%d->%d->%d card_index=%d(exp=%d)",
@@ -1011,7 +1011,7 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
                     const CustomCardDef* td = FindCustomCard(t.ridx);
                     if (td && td->effWanderDaily) {
                         maskedWanderers.emplace_back(t.tid, t.ridx);
-                        YYTK::SetInstVar(t.tid, "road_index", RValue::FromDouble(-999.0));
+                        Gml::SetInstVar(t.tid, "road_index", RValue::FromDouble(-999.0));
                     }
                 }
 
@@ -1042,7 +1042,7 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
 
                 // Unmask pre-existing wanderers immediately (same frame, no render in between)
                 for (const auto& m : maskedWanderers) {
-                    YYTK::SetInstVar(m.first, "road_index", RValue::FromDouble(static_cast<double>(m.second)));
+                    Gml::SetInstVar(m.first, "road_index", RValue::FromDouble(static_cast<double>(m.second)));
                 }
 
                 bool moved = false;
@@ -1058,8 +1058,8 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
                     hadUnder = it->second.hasUnder;
                     underWasRoad = it->second.under.isRoad;
                     underSaved = it->second.under;
-                    double nwx = YYTK::GetInstVar(static_cast<double>(newTidInt), "x").AsDouble(-999.0);
-                    double nwy = YYTK::GetInstVar(static_cast<double>(newTidInt), "y").AsDouble(-999.0);
+                    double nwx = Gml::GetInstVar(static_cast<double>(newTidInt), "x").AsDouble(-999.0);
+                    double nwy = Gml::GetInstVar(static_cast<double>(newTidInt), "y").AsDouble(-999.0);
                     nx = static_cast<int>(lround((nwx - g_BoardGrid.originX) / 25.0));
                     ny = static_cast<int>(lround((nwy - g_BoardGrid.originY) / 25.0));
                     int dist = abs(nx - gx) + abs(ny - gy);
@@ -1083,13 +1083,13 @@ void RunExpeditionCoreTests(CInstance* selfInst) {
                 bool restoreOk = false;
                 if (newTidInt > 0) {
                     if (hadUnder && underWasRoad) {
-                        YYTK::SetInstVar(static_cast<double>(newTidInt), "road_index", RValue::FromDouble(0.0));
+                        Gml::SetInstVar(static_cast<double>(newTidInt), "road_index", RValue::FromDouble(0.0));
                         ReconcileOblivionedWanderers(selfInst);
-                        int restoredRidx = YYTK::GetInstVar(static_cast<double>(newTidInt), "road_index").AsInt(-1);
+                        int restoredRidx = Gml::GetInstVar(static_cast<double>(newTidInt), "road_index").AsInt(-1);
                         restoreOk = g_WandererSavedUnder.empty() && (restoredRidx == underSaved.roadIndex);
                     } else if (hadUnder && !underWasRoad) {
                         g_TileFlashAlpha.erase(newTidInt);
-                        YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(static_cast<double>(newTidInt)), RValue::FromBool(false)});
+                        Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(static_cast<double>(newTidInt)), RValue::FromBool(false)});
                         ReconcileOblivionedWanderers(selfInst);
                         restoreOk = g_WandererSavedUnder.empty();
                         // Remove the recreated overtaken tile so the save board stays clean
@@ -1150,7 +1150,7 @@ void AutoTestEarlyDetect() {
     JsonValue root;
     std::string err;
     if (!ParseJsonFile(reqPath, root, err)) {
-        YYTK::Log(CLR_RED, "[AutoTest] Failed to parse %s: %s", reqPath, err.c_str());
+        Gml::Log(CLR_RED, "[AutoTest] Failed to parse %s: %s", reqPath, err.c_str());
         g_AutoTestActive = false;
         g_AutoTestBlockDiskWrites = false;
         g_ATPhase = AutoTestPhase::Inactive;
@@ -1220,7 +1220,7 @@ void AutoTestEarlyDetect() {
         CreateDirectoryA(screensDir, nullptr);
     }
 
-    YYTK::Log(CLR_GOLD, "[AutoTest] Activated (suite=%s, fresh=%d, screenshots=%d, timeoutFrames=%d, diskWritesBlocked=1).",
+    Gml::Log(CLR_GOLD, "[AutoTest] Activated (suite=%s, fresh=%d, screenshots=%d, timeoutFrames=%d, diskWritesBlocked=1).",
               g_ATSuite.c_str(), g_ATFreshExpedition ? 1 : 0, g_ATCaptureScreenshots ? 1 : 0, g_ATTimeoutFrames);
 }
 
@@ -1243,10 +1243,10 @@ void AutoTestInit() {
     int atkType = -1;
     bool speedsOk = false;
     if (fiendDef && fiendDef->HasRequiredSprites()) {
-        mapSpd  = YYTK::CallBuiltin("sprite_get_speed",      {RValue::FromDouble(static_cast<double>(fiendDef->mapIconSpr))}).AsDouble(-1.0);
-        mapType = YYTK::CallBuiltin("sprite_get_speed_type", {RValue::FromDouble(static_cast<double>(fiendDef->mapIconSpr))}).AsInt(-1);
-        atkSpd  = YYTK::CallBuiltin("sprite_get_speed",      {RValue::FromDouble(static_cast<double>(fiendDef->attackSpr))}).AsDouble(-1.0);
-        atkType = YYTK::CallBuiltin("sprite_get_speed_type", {RValue::FromDouble(static_cast<double>(fiendDef->attackSpr))}).AsInt(-1);
+        mapSpd  = Gml::CallBuiltin("sprite_get_speed",      {RValue::FromDouble(static_cast<double>(fiendDef->mapIconSpr))}).AsDouble(-1.0);
+        mapType = Gml::CallBuiltin("sprite_get_speed_type", {RValue::FromDouble(static_cast<double>(fiendDef->mapIconSpr))}).AsInt(-1);
+        atkSpd  = Gml::CallBuiltin("sprite_get_speed",      {RValue::FromDouble(static_cast<double>(fiendDef->attackSpr))}).AsDouble(-1.0);
+        atkType = Gml::CallBuiltin("sprite_get_speed_type", {RValue::FromDouble(static_cast<double>(fiendDef->attackSpr))}).AsInt(-1);
         speedsOk = (mapSpd == 4.0 && mapType == 0 && atkSpd == 10.0 && atkType == 0);
     }
     char enemyBuf[192];
@@ -1296,27 +1296,27 @@ void AutoTestInit() {
     };
     std::string missing;
     for (const char* b : reqBuiltins) {
-        if (!YYTK::LookupBuiltin(b)) {
+        if (!Gml::LookupBuiltin(b)) {
             if (!missing.empty()) missing += ", ";
             missing += b;
         }
     }
     RecordBool("init_builtins_present", missing.empty(), missing.empty() ? "all required builtins resolved" : ("missing: " + missing));
 
-    FnContinueOther10     = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_continue_button_Other_10"));
-    FnRetreatMouse7       = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_retreat_Mouse_7"));
-    FnDeadButtonOther10   = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_dead_button_Other_10"));
-    FnDeadButtonAlarm11   = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_dead_button_Alarm_11"));
-    FnMenuOpenOther10     = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_menuopen_button_Other_10"));
-    FnSaveMenuRetreat10   = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_menu_savemenu_retreat_button_Other_10"));
-    FnCampGameMouse4      = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_camp_game_button_Mouse_4"));
-    FnCampGameAlarm0      = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_camp_game_button_Alarm_0"));
-    FnDeckBtnOther10      = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_deck_button_Other_10"));
-    FnMenuCloseOther10    = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_menu_close_button_Other_10"));
-    FnCampExpStartOther10 = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Object_o_camp_expstart_button_Other_10"));
-    FnSwapDeck            = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Script___swap_deck"));
+    FnContinueOther10     = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_continue_button_Other_10"));
+    FnRetreatMouse7       = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_retreat_Mouse_7"));
+    FnDeadButtonOther10   = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_dead_button_Other_10"));
+    FnDeadButtonAlarm11   = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_dead_button_Alarm_11"));
+    FnMenuOpenOther10     = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_menuopen_button_Other_10"));
+    FnSaveMenuRetreat10   = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_menu_savemenu_retreat_button_Other_10"));
+    FnCampGameMouse4      = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_camp_game_button_Mouse_4"));
+    FnCampGameAlarm0      = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_camp_game_button_Alarm_0"));
+    FnDeckBtnOther10      = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_deck_button_Other_10"));
+    FnMenuCloseOther10    = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_menu_close_button_Other_10"));
+    FnCampExpStartOther10 = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Object_o_camp_expstart_button_Other_10"));
+    FnSwapDeck            = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___swap_deck"));
 
-    YYTK::Log(CLR_AQUA, "[AutoTest] UI funcs: cont=%p retreat=%p deadBtn=%p menuOpen=%p saveRetr=%p campGame=%p deckBtn=%p close=%p expStart=%p",
+    Gml::Log(CLR_AQUA, "[AutoTest] UI funcs: cont=%p retreat=%p deadBtn=%p menuOpen=%p saveRetr=%p campGame=%p deckBtn=%p close=%p expStart=%p",
               reinterpret_cast<void*>(FnContinueOther10),
               reinterpret_cast<void*>(FnRetreatMouse7),
               reinterpret_cast<void*>(FnDeadButtonOther10),
@@ -1361,27 +1361,27 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
         case AutoTestPhase::WaitTitle: {
             if (strcmp(eventName, "gml_Object_o_intro_controller_Step_0") == 0 && selfInst) {
                 ++g_IntroSkipTick;
-                int introNum    = YYTK::GetInstVar(selfInst, "intro_number").AsInt(-1);
-                double curAlpha = YYTK::GetInstVar(selfInst, "alpha").AsDouble(0.0);
-                double curClick = YYTK::GetInstVar(selfInst, "click").AsDouble(0.0);
+                int introNum    = Gml::GetInstVar(selfInst, "intro_number").AsInt(-1);
+                double curAlpha = Gml::GetInstVar(selfInst, "alpha").AsDouble(0.0);
+                double curClick = Gml::GetInstVar(selfInst, "click").AsDouble(0.0);
                 if (introNum != g_LastIntroNum) {
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Intro splash intro_number=%d (frame=%d, alpha=%.2f)",
+                    Gml::Log(CLR_AQUA, "[AutoTest] Intro splash intro_number=%d (frame=%d, alpha=%.2f)",
                               introNum, g_IntroSkipTick, curAlpha);
                     g_LastIntroNum = introNum;
                 }
-                YYTK::SetInstVar(selfInst, "alpha_speed", RValue::FromDouble(0.25));
+                Gml::SetInstVar(selfInst, "alpha_speed", RValue::FromDouble(0.25));
                 if (curAlpha >= 0.85 && curClick < 0.5) {
-                    YYTK::SetInstVar(selfInst, "click", RValue::FromDouble(1.0));
+                    Gml::SetInstVar(selfInst, "click", RValue::FromDouble(1.0));
                 }
                 break;
             }
             if (strcmp(eventName, "gml_Object_o_piramidka_Step_0") == 0) {
                 ++g_IntroSkipTick;
                 if (g_SpaceHeld) {
-                    YYTK::CallBuiltin("keyboard_key_release", {RValue::FromDouble(32.0)});
+                    Gml::CallBuiltin("keyboard_key_release", {RValue::FromDouble(32.0)});
                     g_SpaceHeld = false;
                 } else if ((g_IntroSkipTick % 4) == 1) {
-                    YYTK::CallBuiltin("keyboard_key_press", {RValue::FromDouble(32.0)});
+                    Gml::CallBuiltin("keyboard_key_press", {RValue::FromDouble(32.0)});
                     g_SpaceHeld = true;
                     HWND hwnd = FindWindowA("YYGameMakerYY", nullptr);
                     if (hwnd && IsWindow(hwnd)) {
@@ -1395,7 +1395,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
             if (g_ATSuite == "smoke") {
                 if (strcmp(eventName, "gml_Object_o_menu_Step_0") == 0) {
                     if (g_SpaceHeld) {
-                        YYTK::CallBuiltin("keyboard_key_release", {RValue::FromDouble(32.0)});
+                        Gml::CallBuiltin("keyboard_key_release", {RValue::FromDouble(32.0)});
                         g_SpaceHeld = false;
                     }
                     if (++g_ATPhaseFrames >= 10) {
@@ -1405,7 +1405,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 }
             } else if (strcmp(eventName, "gml_Object_o_continue_button_Step_2") == 0 && selfInst) {
                 if (g_SpaceHeld) {
-                    YYTK::CallBuiltin("keyboard_key_release", {RValue::FromDouble(32.0)});
+                    Gml::CallBuiltin("keyboard_key_release", {RValue::FromDouble(32.0)});
                     g_SpaceHeld = false;
                 }
                 g_CachedContinueInst = selfInst;
@@ -1421,7 +1421,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
             if (strcmp(eventName, "gml_Object_o_continue_button_Step_2") == 0 && selfInst && g_PendingShotName.empty()) {
                 if (FnContinueOther10) {
                     RValue dummy;
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Clicking Continue button...");
+                    Gml::Log(CLR_AQUA, "[AutoTest] Clicking Continue button...");
                     FnContinueOther10(selfInst, selfInst, &dummy, 0, nullptr);
                     SetPhase(AutoTestPhase::WaitAfterContinue);
                 } else {
@@ -1434,23 +1434,23 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::WaitAfterContinue: {
             if (strcmp(eventName, "gml_Object_o_camp_controller_Step_0") == 0) {
-                int heroCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
+                int heroCount = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
                 if (heroCount == 0) {
                     g_ATEntryMode = "camp";
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Entered Camp.");
+                    Gml::Log(CLR_AQUA, "[AutoTest] Entered Camp.");
                     SetPhase(AutoTestPhase::CampOpenExpMenu);
                 }
             } else if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
-                int heroCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
+                int heroCount = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
                 if (heroCount > 0 && g_ExpeditionRehydrated && g_BoardGrid.valid) {
                     if (g_ATFreshExpedition) {
                         g_ATEntryMode = "expedition_retreated_to_camp";
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Resumed active Expedition; preparing to exit battle/retreat to Camp for clean run.");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Resumed active Expedition; preparing to exit battle/retreat to Camp for clean run.");
                         SetPhase(AutoTestPhase::ExpeditionWaitBattleEnd);
                     } else {
                         g_ATEntryMode = "expedition";
                         RecordCheck("deck_menu_suite", "SKIP", "fresh_expedition=false; resumed active expedition");
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Resumed active Expedition.");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Resumed active Expedition.");
                         SetPhase(AutoTestPhase::ExpeditionPrepare);
                     }
                 }
@@ -1460,24 +1460,24 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionWaitBattleEnd: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
-                YYTK::SetGlobalVar("road_pause", RValue::FromDouble(1.0));
-                YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
-                int deadMenu = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_MENU))}).AsInt(0);
+                Gml::SetGlobalVar("road_pause", RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                int deadMenu = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_MENU))}).AsInt(0);
                 if (deadMenu > 0) {
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Dead/retreat menu already open.");
+                    Gml::Log(CLR_AQUA, "[AutoTest] Dead/retreat menu already open.");
                     SetPhase(AutoTestPhase::ExpeditionConfirmRetreat);
                     break;
                 }
-                int fights = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
+                int fights = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
                 if (fights > 0) {
                     g_ATPhaseFrames = 0;
                     if (!g_LoggedBattleWait) {
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Waiting for active battle to finish before retreating...");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Waiting for active battle to finish before retreating...");
                         g_LoggedBattleWait = true;
                     }
                 } else {
                     if (++g_ATPhaseFrames >= 20) {
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Out of battle; triggering retreat to Camp...");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Out of battle; triggering retreat to Camp...");
                         g_RetreatMethodTried = 0;
                         g_RetreatFallbackWait = 0;
                         SetPhase(AutoTestPhase::ExpeditionTriggerRetreat);
@@ -1488,8 +1488,8 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
         }
 
         case AutoTestPhase::ExpeditionTriggerRetreat: {
-            int deadMenu = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_MENU))}).AsInt(0);
-            int deadBtn  = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_BUTTON))}).AsInt(0);
+            int deadMenu = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_MENU))}).AsInt(0);
+            int deadBtn  = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_BUTTON))}).AsInt(0);
             if (deadMenu > 0 || deadBtn > 0) {
                 SetPhase(AutoTestPhase::ExpeditionConfirmRetreat);
                 break;
@@ -1500,27 +1500,27 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     g_RetreatFallbackWait = 0;
                     if (FnRetreatMouse7) {
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Invoking o_retreat_Mouse_7...");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Invoking o_retreat_Mouse_7...");
                         FnRetreatMouse7(selfInst, selfInst, &dummy, 0, nullptr);
                     }
                 }
             } else if (g_RetreatMethodTried == 1 && strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
                 if (++g_RetreatFallbackWait >= 60) {
-                    YYTK::Log(CLR_YELLOW, "[AutoTest] o_retreat_Mouse_7 did not open retreat menu; falling back to pause menu retreat...");
+                    Gml::Log(CLR_YELLOW, "[AutoTest] o_retreat_Mouse_7 did not open retreat menu; falling back to pause menu retreat...");
                     g_RetreatMethodTried = 2;
                 }
             } else if (g_RetreatMethodTried == 2 && strcmp(eventName, "gml_Object_o_menuopen_button_Step_0") == 0 && selfInst) {
                 g_RetreatMethodTried = 3;
                 if (FnMenuOpenOther10) {
                     RValue dummy;
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Opening pause menu via o_menuopen_button_Other_10...");
+                    Gml::Log(CLR_AQUA, "[AutoTest] Opening pause menu via o_menuopen_button_Other_10...");
                     FnMenuOpenOther10(selfInst, selfInst, &dummy, 0, nullptr);
                 }
             } else if (g_RetreatMethodTried == 3 && strcmp(eventName, "gml_Object_o_menu_savemenu_retreat_button_Step_0") == 0 && selfInst) {
                 g_RetreatMethodTried = 4;
                 if (FnSaveMenuRetreat10) {
                     RValue dummy;
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Clicking o_menu_savemenu_retreat_button_Other_10...");
+                    Gml::Log(CLR_AQUA, "[AutoTest] Clicking o_menu_savemenu_retreat_button_Other_10...");
                     FnSaveMenuRetreat10(selfInst, selfInst, &dummy, 0, nullptr);
                 }
             }
@@ -1529,28 +1529,28 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionConfirmRetreat: {
             if (strcmp(eventName, "gml_Object_o_dead_button_Draw_0") == 0 && selfInst) {
-                int selfType = YYTK::GetInstVar(selfInst, "type").AsInt(-999);
+                int selfType = Gml::GetInstVar(selfInst, "type").AsInt(-999);
                 if (g_ATPhaseFrames == 0) {
-                    int nBtns = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_BUTTON))}).AsInt(0);
-                    YYTK::Log(CLR_AQUA, "[AutoTest] o_dead_button count=%d", nBtns);
+                    int nBtns = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_BUTTON))}).AsInt(0);
+                    Gml::Log(CLR_AQUA, "[AutoTest] o_dead_button count=%d", nBtns);
                     for (int i = 0; i < nBtns; ++i) {
-                        double bid = YYTK::CallBuiltin("instance_find", {
+                        double bid = Gml::CallBuiltin("instance_find", {
                             RValue::FromDouble(static_cast<double>(OBJ_O_DEAD_BUTTON)),
                             RValue::FromDouble(static_cast<double>(i))
                         }).AsDouble(-1.0);
-                        int typeV = YYTK::GetInstVar(bid, "type").AsInt(-999);
-                        RValue txtRv = YYTK::GetInstVar(bid, "text");
+                        int typeV = Gml::GetInstVar(bid, "type").AsInt(-999);
+                        RValue txtRv = Gml::GetInstVar(bid, "text");
                         const char* txt = txtRv.AsCStr() ? txtRv.AsCStr() : "<non-str>";
-                        YYTK::Log(CLR_AQUA, "[AutoTest]   dead_btn[%d] id=%.0f type=%d text='%s'", i, bid, typeV, txt);
+                        Gml::Log(CLR_AQUA, "[AutoTest]   dead_btn[%d] id=%.0f type=%d text='%s'", i, bid, typeV, txt);
                     }
                 }
                 if (selfType != 0) break;
-                g_RetreatDeadBtnId = static_cast<double>(::GetInstanceId(selfInst));
+                g_RetreatDeadBtnId = static_cast<double>(Gml::InstanceId(selfInst));
                 g_RetreatDeadBtnInst = selfInst;
                 if (++g_ATPhaseFrames >= 45) {
                     if (FnDeadButtonOther10) {
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Confirming retreat to Camp via o_dead_button_Other_10 (id=%.0f, type=%d)...",
+                        Gml::Log(CLR_AQUA, "[AutoTest] Confirming retreat to Camp via o_dead_button_Other_10 (id=%.0f, type=%d)...",
                                   g_RetreatDeadBtnId, selfType);
                         FnDeadButtonOther10(selfInst, selfInst, &dummy, 0, nullptr);
                         g_DeadBtnAlarm11Tried = false;
@@ -1566,7 +1566,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::WaitCampAfterRetreat: {
             if (strcmp(eventName, "gml_Object_o_camp_controller_Step_0") == 0) {
-                int heroCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
+                int heroCount = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
                 if (heroCount == 0 && ++g_ATPhaseFrames >= 30) {
                     RecordCheck("expedition_retreat_to_camp", "PASS", "Retreated from active expedition to Camp cleanly");
                     SetPhase(AutoTestPhase::CampOpenExpMenu);
@@ -1574,11 +1574,11 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
             } else if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
                 ++g_ATPhaseFrames;
                 if (g_ATPhaseFrames == 60 && !g_DeadBtnAlarm11Tried && FnDeadButtonAlarm11 && g_RetreatDeadBtnId > 0.0 &&
-                    YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_RetreatDeadBtnId)}).AsDouble() > 0.5 &&
+                    Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_RetreatDeadBtnId)}).AsDouble() > 0.5 &&
                     g_RetreatDeadBtnInst) {
                     g_DeadBtnAlarm11Tried = true;
                     RValue dummy;
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Invoking o_dead_button_Alarm_11 on Retreat button (id=%.0f)...", g_RetreatDeadBtnId);
+                    Gml::Log(CLR_AQUA, "[AutoTest] Invoking o_dead_button_Alarm_11 on Retreat button (id=%.0f)...", g_RetreatDeadBtnId);
                     FnDeadButtonAlarm11(g_RetreatDeadBtnInst, g_RetreatDeadBtnInst, &dummy, 0, nullptr);
                 } else if (g_ATPhaseFrames >= 240) {
                     RecordCheck("expedition_retreat_to_camp", "FAIL", "Did not enter Camp within 240 frames after retreat");
@@ -1591,11 +1591,11 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
         case AutoTestPhase::CampOpenExpMenu: {
             if (strcmp(eventName, "gml_Object_o_camp_game_button_Draw_0") == 0 && selfInst) {
                 g_CampGameBtnInst = selfInst;
-                g_CampGameBtnId = static_cast<double>(::GetInstanceId(selfInst));
+                g_CampGameBtnId = static_cast<double>(Gml::InstanceId(selfInst));
                 if (++g_ATPhaseFrames >= 20) {
                     if (FnCampGameMouse4) {
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Opening Expedition menu via o_camp_game_button_Mouse_4 (id=%.0f)...", g_CampGameBtnId);
+                        Gml::Log(CLR_AQUA, "[AutoTest] Opening Expedition menu via o_camp_game_button_Mouse_4 (id=%.0f)...", g_CampGameBtnId);
                         FnCampGameMouse4(selfInst, selfInst, &dummy, 0, nullptr);
                         g_CampGameAlarm0Tried = false;
                         SetPhase(AutoTestPhase::CampOpenDeckMenu);
@@ -1613,7 +1613,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 if (++g_ATPhaseFrames >= 15) {
                     if (FnDeckBtnOther10) {
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Opening Deck Building Menu...");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Opening Deck Building Menu...");
                         FnDeckBtnOther10(selfInst, selfInst, &dummy, 0, nullptr);
                         SetPhase(AutoTestPhase::CampVerifyDeckMenu);
                     } else {
@@ -1622,18 +1622,18 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     }
                 }
             } else if (strcmp(eventName, "gml_Object_o_camp_controller_Step_0") == 0) {
-                int expMenuCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(131.0)}).AsInt(0);
+                int expMenuCnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(131.0)}).AsInt(0);
                 if (expMenuCnt == 0) {
                     if (!g_CampGameAlarm0Tried && ++g_ATPhaseFrames >= 45 && FnCampGameAlarm0 && g_CampGameBtnInst &&
                         g_CampGameBtnId > 0.0 &&
-                        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_CampGameBtnId)}).AsDouble() > 0.5) {
+                        Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_CampGameBtnId)}).AsDouble() > 0.5) {
                         g_CampGameAlarm0Tried = true;
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] o_camp_expmenu not open yet; invoking o_camp_game_button_Alarm_0 (id=%.0f)...", g_CampGameBtnId);
+                        Gml::Log(CLR_AQUA, "[AutoTest] o_camp_expmenu not open yet; invoking o_camp_game_button_Alarm_0 (id=%.0f)...", g_CampGameBtnId);
                         FnCampGameAlarm0(g_CampGameBtnInst, g_CampGameBtnInst, &dummy, 0, nullptr);
                     } else if (g_ATPhaseFrames >= 180) {
-                        int deckBtnCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(134.0)}).AsInt(0);
-                        YYTK::Log(CLR_YELLOW, "[AutoTest] Timeout waiting for o_deck_button (expMenu=%d deckBtn=%d).", expMenuCnt, deckBtnCnt);
+                        int deckBtnCnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(134.0)}).AsInt(0);
+                        Gml::Log(CLR_YELLOW, "[AutoTest] Timeout waiting for o_deck_button (expMenu=%d deckBtn=%d).", expMenuCnt, deckBtnCnt);
                         RecordCheck("deck_menu_suite", "FAIL", "o_camp_expmenu / o_deck_button did not open");
                         SetPhase(AutoTestPhase::Finish);
                     }
@@ -1666,7 +1666,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                             if (l2Id >= 0 && entry.cid == l2Id) l2Inst = entry.instId;
                             if (entry.cid == ROCK_CARD_ID) rockInst = entry.instId;
                             if (FindCustomCard(entry.cid) != nullptr && entry.instId > 0.0) {
-                                if (YYTK::GetInstVar(entry.instId, "card_new").AsDouble(0.0) >= 0.5) {
+                                if (Gml::GetInstVar(entry.instId, "card_new").AsDouble(0.0) >= 0.5) {
                                     ++newAnimCount;
                                 }
                             }
@@ -1697,14 +1697,14 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     RecordBool("deck_menu_transformed_hidden", leaked.empty(),
                                leaked.empty() ? "no transformed-only, paired-secondary, or padding cards shown" : ("leaked: " + leaked));
 
-                    int l2Double = (l2Inst > 0.0) ? YYTK::GetInstVar(l2Inst, "card_double").AsInt(-1) : -1;
-                    int rockDouble = (rockInst > 0.0) ? YYTK::GetInstVar(rockInst, "card_double").AsInt(-1) : -1;
-                    RValue l2DubRv = (l2Inst > 0.0) ? YYTK::GetInstVar(l2Inst, "name_dub") : RValue();
+                    int l2Double = (l2Inst > 0.0) ? Gml::GetInstVar(l2Inst, "card_double").AsInt(-1) : -1;
+                    int rockDouble = (rockInst > 0.0) ? Gml::GetInstVar(rockInst, "card_double").AsInt(-1) : -1;
+                    RValue l2DubRv = (l2Inst > 0.0) ? Gml::GetInstVar(l2Inst, "name_dub") : RValue();
                     std::string l2DubName = l2DubRv.AsCStr() ? l2DubRv.AsCStr() : "";
                     bool l3Standalone = (l3Id >= 0 && presentIds.find(l3Id) != presentIds.end());
                     int landMax = g_DeckTypeMax[2];
                     int sumTake = g_DeckTypeTake[0] + g_DeckTypeTake[1] + g_DeckTypeTake[2] + g_DeckTypeTake[3];
-                    int deckValid = selfInst ? YYTK::GetInstVar(selfInst, "deck_valid").AsInt(-1) : -1;
+                    int deckValid = selfInst ? Gml::GetInstVar(selfInst, "deck_valid").AsInt(-1) : -1;
                     bool expectedValid = (g_DeckSum <= g_DeckCardMax);
                     for (int g = 0; g < 4; ++g) {
                         if (g_DeckTypeTake[g] < g_DeckTypeMin[g]) expectedValid = false;
@@ -1734,12 +1734,12 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
         case AutoTestPhase::CampPairedHoverShot: {
             if (g_PairedHoverInstId > 0.0 &&
                 strcmp(eventName, "gml_Object_o_deck_card_Step_0") == 0 && selfInst &&
-                ::GetInstanceId(selfInst) == static_cast<int>(g_PairedHoverInstId)) {
-                YYTK::SetInstVar(g_PairedHoverInstId, "double_shift", RValue::FromDouble(32.0));
+                Gml::InstanceId(selfInst) == static_cast<int>(g_PairedHoverInstId)) {
+                Gml::SetInstVar(g_PairedHoverInstId, "double_shift", RValue::FromDouble(32.0));
             } else if (strcmp(eventName, "gml_Object_o_camp_deck_menu_Step_0") == 0 && g_PendingShotName.empty()) {
                 if (g_PairedHoverInstId > 0.0 &&
-                    YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_PairedHoverInstId)}).AsDouble() > 0.5) {
-                    YYTK::SetInstVar(g_PairedHoverInstId, "double_shift", RValue::FromDouble(32.0));
+                    Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_PairedHoverInstId)}).AsDouble() > 0.5) {
+                    Gml::SetInstVar(g_PairedHoverInstId, "double_shift", RValue::FromDouble(32.0));
                 }
                 if (++g_ATPhaseFrames >= 3) {
                     CaptureGameScreenshot("02b_deck_menu_paired_hover.png");
@@ -1752,8 +1752,8 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
         case AutoTestPhase::CampScrollBottomShot: {
             if (strcmp(eventName, "gml_Object_o_camp_deck_menu_Step_0") == 0 && g_PendingShotName.empty()) {
                 if (g_PairedHoverInstId > 0.0 &&
-                    YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_PairedHoverInstId)}).AsDouble() > 0.5) {
-                    YYTK::SetInstVar(g_PairedHoverInstId, "double_shift", RValue::FromDouble(0.0));
+                    Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_PairedHoverInstId)}).AsDouble() > 0.5) {
+                    Gml::SetInstVar(g_PairedHoverInstId, "double_shift", RValue::FromDouble(0.0));
                     g_PairedHoverInstId = -1.0;
                 }
                 g_DeckTargetScrollY = g_DeckMaxScrollY;
@@ -1773,7 +1773,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     SetPhase(AutoTestPhase::CampCloseDeckMenu);
                     break;
                 }
-                int origDeck = YYTK::GetGlobalVar("deck_select").AsInt(0);
+                int origDeck = Gml::GetGlobalVar("deck_select").AsInt(0);
                 if (origDeck < 0 || origDeck > 3) origDeck = 0;
                 const int order[4] = {
                     (origDeck + 1) % 4,
@@ -1794,14 +1794,14 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     RValue* argv[1] = {&arg};
                     RValue dummy;
                     FnSwapDeck(selfInst, selfInst, &dummy, 1, argv);
-                    if (YYTK::GetGlobalVar("deck_select").AsInt(-1) != d) {
+                    if (Gml::GetGlobalVar("deck_select").AsInt(-1) != d) {
                         allFourSwitched = false;
                     }
                     if (d == 0) {
-                        double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
+                        double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
                         if (DsListExists(deckList) &&
-                            YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0) > 59) {
-                            deck0Slot59 = YYTK::CallBuiltin("ds_list_find_value", {
+                            Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0) > 59) {
+                            deck0Slot59 = Gml::CallBuiltin("ds_list_find_value", {
                                 RValue::FromDouble(deckList),
                                 RValue::FromDouble(59.0)
                             }).AsDouble(999.0);
@@ -1826,7 +1826,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 }
 
                 int yyDelta = g_AutoTestYYErrorCount - yyBefore;
-                bool restoredDeck = (YYTK::GetGlobalVar("deck_select").AsInt(-1) == origDeck);
+                bool restoredDeck = (Gml::GetGlobalVar("deck_select").AsInt(-1) == origDeck);
                 bool ok = allFourSwitched && restoredDeck && deck0Slot59Ok &&
                           deck0NoVanillaLeak && deck0CustomPresent && (yyDelta == 0);
                 char buf[192];
@@ -1845,7 +1845,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 if (++g_ATPhaseFrames >= 5) {
                     if (FnMenuCloseOther10) {
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Closing Deck Building Menu...");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Closing Deck Building Menu...");
                         FnMenuCloseOther10(selfInst, selfInst, &dummy, 0, nullptr);
                     }
                     SetPhase(AutoTestPhase::CampStartExpedition);
@@ -1859,7 +1859,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 if (++g_ATPhaseFrames >= 15) {
                     if (FnCampExpStartOther10) {
                         RValue dummy;
-                        YYTK::Log(CLR_AQUA, "[AutoTest] Starting fresh Expedition from Camp...");
+                        Gml::Log(CLR_AQUA, "[AutoTest] Starting fresh Expedition from Camp...");
                         FnCampExpStartOther10(selfInst, selfInst, &dummy, 0, nullptr);
                         SetPhase(AutoTestPhase::WaitExpeditionFromCamp);
                     } else {
@@ -1873,9 +1873,9 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::WaitExpeditionFromCamp: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
-                int heroCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
+                int heroCount = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
                 if (heroCount > 0 && g_ExpeditionRehydrated && g_BoardGrid.valid) {
-                    YYTK::Log(CLR_AQUA, "[AutoTest] Entered fresh Expedition.");
+                    Gml::Log(CLR_AQUA, "[AutoTest] Entered fresh Expedition.");
                     SetPhase(AutoTestPhase::ExpeditionPrepare);
                 }
             }
@@ -1884,7 +1884,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionPrepare: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
-                YYTK::SetGlobalVar("road_pause", RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("road_pause", RValue::FromDouble(1.0));
                 if (++g_ATPhaseFrames >= 120) {
                     CaptureGameScreenshot("04_expedition_start.png");
                     SetPhase(AutoTestPhase::ExpeditionRunCore);
@@ -2092,8 +2092,8 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 int megaCount = 0;
                 int stateMask = 0;
                 for (const auto& st : g_ClusterTiles) {
-                    int ridx = YYTK::GetInstVar(st.tid, "road_index").AsInt(-1);
-                    int state = YYTK::GetInstVar(st.tid, "state").AsInt(-1);
+                    int ridx = Gml::GetInstVar(st.tid, "road_index").AsInt(-1);
+                    int state = Gml::GetInstVar(st.tid, "state").AsInt(-1);
                     if (ridx == g_MegaCardId && g_MegaTileCardId.find(static_cast<int>(st.tid)) != g_MegaTileCardId.end()) {
                         ++megaCount;
                         if (state >= 0 && state < 9) stateMask |= (1 << state);
@@ -2137,10 +2137,10 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionBattleBackdropSetup: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0 && g_PendingShotName.empty()) {
-                int fights = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
+                int fights = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
                 if (fights <= 0) {
-                    YYTK::SetGlobalVar("road_pause", RValue::FromDouble(0.0));
-                    YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("road_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
                     if (++g_BBWaitFrames > 400) {
                         RecordCheck("battle_backdrop_on_tile_and_adjacent", "FAIL", "No battle started within 400 frames");
                         SetPhase(AutoTestPhase::Finish);
@@ -2148,13 +2148,13 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     break;
                 }
 
-                double fwId = YYTK::CallBuiltin("instance_find", {
+                double fwId = Gml::CallBuiltin("instance_find", {
                     RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW)),
                     RValue::FromDouble(0.0)
                 }).AsDouble(-1.0);
-                double ttId = (fwId > 0.0) ? YYTK::GetInstVar(fwId, "target_tile").AsDouble(-1.0) : -1.0;
+                double ttId = (fwId > 0.0) ? Gml::GetInstVar(fwId, "target_tile").AsDouble(-1.0) : -1.0;
                 if (fwId <= 0.0 || ttId <= 0.0 ||
-                    YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(ttId)}).AsDouble() < 0.5) {
+                    Gml::CallBuiltin("instance_exists", {RValue::FromDouble(ttId)}).AsDouble() < 0.5) {
                     RecordCheck("battle_backdrop_on_tile_and_adjacent", "FAIL", "o_fight_window or target_tile unavailable");
                     SetPhase(AutoTestPhase::Finish);
                     break;
@@ -2168,21 +2168,21 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 }
 
                 // Freeze battle so both backdrops render cleanly on the same fight
-                YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(1.0));
-                YYTK::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("fight_pause", RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
 
                 g_BBFightWinId   = fwId;
                 g_BBTargetTileId = ttId;
-                double txw = YYTK::GetInstVar(ttId, "x").AsDouble(0.0);
-                double tyw = YYTK::GetInstVar(ttId, "y").AsDouble(0.0);
+                double txw = Gml::GetInstVar(ttId, "x").AsDouble(0.0);
+                double tyw = Gml::GetInstVar(ttId, "y").AsDouble(0.0);
                 g_BBTargetGx = static_cast<int>(lround((txw - g_BoardGrid.originX) / 25.0));
                 g_BBTargetGy = static_cast<int>(lround((tyw - g_BoardGrid.originY) / 25.0));
-                g_BBOrigWinRidx = YYTK::GetInstVar(fwId, "road_index").AsInt(0);
+                g_BBOrigWinRidx = Gml::GetInstVar(fwId, "road_index").AsInt(0);
                 g_BBSavedTarget = SnapshotTileState(ttId, g_BBTargetGx, g_BBTargetGy, true);
                 g_BBTargetSaved = true;
 
                 ApplyCustomTileVars(ttId, *roadDef);
-                YYTK::SetInstVar(fwId, "road_index", RValue::FromDouble(static_cast<double>(roadDef->id)));
+                Gml::SetInstVar(fwId, "road_index", RValue::FromDouble(static_cast<double>(roadDef->id)));
                 g_BattleBackdropDrawnCount = 0;
                 g_LastBattleBackdropCardId = -1;
                 InvalidateBattleBackdropCache();
@@ -2209,18 +2209,18 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0 && g_PendingShotName.empty()) {
                 // Restore target_tile to vanilla Wasteland (0) so adjacent Landscape Tile takes effect
                 if (g_BBTargetSaved && g_BBTargetTileId > 0.0 &&
-                    YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_BBTargetTileId)}).AsDouble() > 0.5) {
+                    Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_BBTargetTileId)}).AsDouble() > 0.5) {
                     RestoreTileState(g_BBTargetTileId, g_BBSavedTarget, g_BBTargetGx, g_BBTargetGy);
                 }
                 if (g_BBFightWinId > 0.0 &&
-                    YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_BBFightWinId)}).AsDouble() > 0.5) {
-                    YYTK::SetInstVar(g_BBFightWinId, "road_index", RValue::FromDouble(static_cast<double>(g_BBOrigWinRidx)));
+                    Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_BBFightWinId)}).AsDouble() > 0.5) {
+                    Gml::SetInstVar(g_BBFightWinId, "road_index", RValue::FromDouble(static_cast<double>(g_BBOrigWinRidx)));
                 }
 
                 const CustomCardDef* landDef = FindCustomCardByKey("LandscapeTile", "example_pack");
                 if (!landDef || !landDef->HasBattleBackdrop() || !landDef->effBattleBackdropAdjacent) {
                     RecordBool("battle_backdrop_on_tile_and_adjacent", false, "LandscapeTile adjacent battle backdrop not configured");
-                    YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
                     SetPhase(AutoTestPhase::Finish);
                     break;
                 }
@@ -2245,7 +2245,7 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 }
                 if (!foundAdj) {
                     RecordBool("battle_backdrop_on_tile_and_adjacent", false, "No empty orthogonal neighbor beside fight tile");
-                    YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
                     SetPhase(AutoTestPhase::Finish);
                     break;
                 }
@@ -2289,8 +2289,8 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 }
                 InvalidateBattleBackdropCache();
                 TriggerBoardStatRecalc(selfInst);
-                YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
-                YYTK::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                Gml::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
                 g_CEWaitFrames = 0;
                 SetPhase(AutoTestPhase::ExpeditionCustomEnemyWaitIdle);
             }
@@ -2299,11 +2299,11 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionCustomEnemyWaitIdle: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0) {
-                int fights = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
+                int fights = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
                 if (fights > 0) {
-                    YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
-                    YYTK::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
-                    YYTK::SetGlobalVar("opt_fspeed",  RValue::FromDouble(1.0));
+                    Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
+                    Gml::SetGlobalVar("opt_fspeed",  RValue::FromDouble(1.0));
                     if (++g_CEWaitFrames > 600) {
                         RecordCheck("custom_enemy_spawner_battle_and_kill", "FAIL", "Previous battle did not finish within 600 frames");
                         SetPhase(AutoTestPhase::Finish);
@@ -2327,16 +2327,16 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 }
 
                 // Pause road movement while we stage the target tile ahead of the hero
-                YYTK::SetGlobalVar("road_pause", RValue::FromDouble(1.0));
-                YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                Gml::SetGlobalVar("road_pause", RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
 
                 std::vector<BoardTile> allTiles = CollectBoardTiles(true, true);
                 std::unordered_set<long long> occ;
                 for (const auto& t : allTiles) occ.insert(TileGridKey(t.gx, t.gy));
 
-                int heroRoadIdx = YYTK::GetGlobalVar("road_active").AsInt(-1);
-                double roadList = YYTK::GetGlobalVar("road_list").AsDouble(-1.0);
-                int roadLen = DsListExists(roadList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(roadList)}).AsInt(0) : 0;
+                int heroRoadIdx = Gml::GetGlobalVar("road_active").AsInt(-1);
+                double roadList = Gml::GetGlobalVar("road_list").AsDouble(-1.0);
+                int roadLen = DsListExists(roadList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(roadList)}).AsInt(0) : 0;
 
                 double pickedRoadTid = -1.0;
                 int pickedAdjGx = 0, pickedAdjGy = 0;
@@ -2347,15 +2347,15 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 if (heroRoadIdx >= 0 && roadLen > 1) {
                     for (int off = 1; off <= std::min(6, roadLen - 1) && !foundSpot; ++off) {
                         int idx = (heroRoadIdx + off) % roadLen;
-                        double rtid = YYTK::CallBuiltin("ds_list_find_value", {
+                        double rtid = Gml::CallBuiltin("ds_list_find_value", {
                             RValue::FromDouble(roadList),
                             RValue::FromDouble(static_cast<double>(idx))
                         }).AsDouble(-1.0);
-                        if (rtid <= 0.0 || YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(rtid)}).AsDouble() < 0.5) continue;
-                        if (YYTK::GetInstVar(rtid, "road_index").AsInt(-1) == 44) continue; // skip Camp
+                        if (rtid <= 0.0 || Gml::CallBuiltin("instance_exists", {RValue::FromDouble(rtid)}).AsDouble() < 0.5) continue;
+                        if (Gml::GetInstVar(rtid, "road_index").AsInt(-1) == 44) continue; // skip Camp
 
-                        double rx = YYTK::GetInstVar(rtid, "x").AsDouble(0.0);
-                        double ry = YYTK::GetInstVar(rtid, "y").AsDouble(0.0);
+                        double rx = Gml::GetInstVar(rtid, "x").AsDouble(0.0);
+                        double ry = Gml::GetInstVar(rtid, "y").AsDouble(0.0);
                         int rgx = static_cast<int>(lround((rx - g_BoardGrid.originX) / 25.0));
                         int rgy = static_cast<int>(lround((ry - g_BoardGrid.originY) / 25.0));
                         for (const auto& d : dirs4) {
@@ -2383,24 +2383,24 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 // Clear any pre-existing enemies along heroRoadIdx+0 .. pickedOff so no Slime intercepts the hero
                 for (int step = 0; step <= pickedOff; ++step) {
                     int idx = (heroRoadIdx + step) % roadLen;
-                    double rtid = YYTK::CallBuiltin("ds_list_find_value", {
+                    double rtid = Gml::CallBuiltin("ds_list_find_value", {
                         RValue::FromDouble(roadList),
                         RValue::FromDouble(static_cast<double>(idx))
                     }).AsDouble(-1.0);
-                    if (rtid <= 0.0 || YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(rtid)}).AsDouble() < 0.5) continue;
-                    double eList = YYTK::GetInstVar(rtid, "enemy_list").AsDouble(-1.0);
+                    if (rtid <= 0.0 || Gml::CallBuiltin("instance_exists", {RValue::FromDouble(rtid)}).AsDouble() < 0.5) continue;
+                    double eList = Gml::GetInstVar(rtid, "enemy_list").AsDouble(-1.0);
                     if (DsListExists(eList)) {
-                        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
+                        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
                         for (int i = sz - 1; i >= 0; --i) {
-                            double oldE = YYTK::CallBuiltin("ds_list_find_value", {
+                            double oldE = Gml::CallBuiltin("ds_list_find_value", {
                                 RValue::FromDouble(eList),
                                 RValue::FromDouble(static_cast<double>(i))
                             }).AsDouble(-1.0);
-                            if (oldE > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(oldE)}).AsDouble() > 0.5) {
-                                YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(oldE), RValue::FromBool(true)});
+                            if (oldE > 0.0 && Gml::CallBuiltin("instance_exists", {RValue::FromDouble(oldE)}).AsDouble() > 0.5) {
+                                Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(oldE), RValue::FromBool(true)});
                             }
                         }
-                        YYTK::CallBuiltin("ds_list_clear", {RValue::FromDouble(eList)});
+                        Gml::CallBuiltin("ds_list_clear", {RValue::FromDouble(eList)});
                     }
                 }
 
@@ -2422,16 +2422,16 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 if (++g_ATPhaseFrames >= 8) {
                     const CustomEnemyDef* fiendDef = FindCustomEnemyByKey("PlaceholderFiend", "example_pack");
                     bool exists = (g_CEMapEnemyId > 0.0 &&
-                                   YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(g_CEMapEnemyId)}).AsDouble() > 0.5);
-                    int eIdx = exists ? YYTK::GetInstVar(g_CEMapEnemyId, "enemy_index").AsInt(-1) : -1;
-                    g_CEMapSprActual = exists ? YYTK::GetInstVar(g_CEMapEnemyId, "sprite_index").AsInt(-1) : -1;
+                                   Gml::CallBuiltin("instance_exists", {RValue::FromDouble(g_CEMapEnemyId)}).AsDouble() > 0.5);
+                    int eIdx = exists ? Gml::GetInstVar(g_CEMapEnemyId, "enemy_index").AsInt(-1) : -1;
+                    g_CEMapSprActual = exists ? Gml::GetInstVar(g_CEMapEnemyId, "sprite_index").AsInt(-1) : -1;
 
                     g_CEMapListCount = 0;
-                    double eList = YYTK::GetInstVar(g_CETargetRoadTid, "enemy_list").AsDouble(-1.0);
+                    double eList = Gml::GetInstVar(g_CETargetRoadTid, "enemy_list").AsDouble(-1.0);
                     if (DsListExists(eList)) {
-                        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
+                        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
                         for (int i = 0; i < sz; ++i) {
-                            double val = YYTK::CallBuiltin("ds_list_find_value", {
+                            double val = Gml::CallBuiltin("ds_list_find_value", {
                                 RValue::FromDouble(eList),
                                 RValue::FromDouble(static_cast<double>(i))
                             }).AsDouble(-1.0);
@@ -2453,10 +2453,10 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionCustomEnemyWalkWait: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0 && g_PendingShotName.empty()) {
-                int fights = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
+                int fights = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
                 if (fights <= 0) {
-                    YYTK::SetGlobalVar("road_pause", RValue::FromDouble(0.0));
-                    YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("road_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
                     if (++g_CEWaitFrames > 400) {
                         if (g_CESpawnerTid > 0.0) {
                             DestroyTestNotRoadTile(g_CESpawnerTid, g_CESpawnerGx, g_CESpawnerGy);
@@ -2483,13 +2483,13 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 const CustomCardDef* spawnerDef = FindCustomCardByKey("SpawnerTile", "example_pack");
                 int fiendId = fiendDef ? fiendDef->id : -1;
                 double feId = -1.0;
-                int feCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+                int feCnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
                 for (int i = 0; i < feCnt; ++i) {
-                    double cid = YYTK::CallBuiltin("instance_find", {
+                    double cid = Gml::CallBuiltin("instance_find", {
                         RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
                         RValue::FromDouble(static_cast<double>(i))
                     }).AsDouble(-1.0);
-                    if (fiendId >= 0 && cid > 0.0 && YYTK::GetInstVar(cid, "enemy").AsInt(-1) == fiendId) {
+                    if (fiendId >= 0 && cid > 0.0 && Gml::GetInstVar(cid, "enemy").AsInt(-1) == fiendId) {
                         feId = cid;
                         break;
                     }
@@ -2507,29 +2507,29 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                     break;
                 }
 
-                RValue tnameRv = YYTK::GetInstVar(feId, "txt_name");
+                RValue tnameRv = Gml::GetInstVar(feId, "txt_name");
                 std::string tname = tnameRv.AsCStr() ? tnameRv.AsCStr() : "";
                 if (tname.empty() && ++g_CEWaitFrames < 60) {
                     break;
                 }
 
-                YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(1.0));
-                YYTK::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("fight_pause", RValue::FromDouble(1.0));
+                Gml::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
 
                 if (++g_CEBattleSettle < 35) {
                     break;
                 }
 
-                int idleS   = YYTK::GetInstVar(feId, "idle").AsInt(-1);
-                int chargeS = YYTK::GetInstVar(feId, "charge").AsInt(-1);
-                int attackS = YYTK::GetInstVar(feId, "atack").AsInt(-1);
-                int hurtS   = YYTK::GetInstVar(feId, "hurt").AsInt(-1);
-                int dieS    = YYTK::GetInstVar(feId, "die").AsInt(-1);
-                double hpMax = YYTK::GetInstVar(feId, "hpmax").AsDouble(0.0);
-                double str   = YYTK::GetInstVar(feId, "str").AsDouble(0.0);
-                double spd   = YYTK::GetInstVar(feId, "spd").AsDouble(0.0);
-                int undead   = YYTK::GetInstVar(feId, "undead").AsInt(0);
-                int soul     = YYTK::GetInstVar(feId, "soul").AsInt(0);
+                int idleS   = Gml::GetInstVar(feId, "idle").AsInt(-1);
+                int chargeS = Gml::GetInstVar(feId, "charge").AsInt(-1);
+                int attackS = Gml::GetInstVar(feId, "atack").AsInt(-1);
+                int hurtS   = Gml::GetInstVar(feId, "hurt").AsInt(-1);
+                int dieS    = Gml::GetInstVar(feId, "die").AsInt(-1);
+                double hpMax = Gml::GetInstVar(feId, "hpmax").AsDouble(0.0);
+                double str   = Gml::GetInstVar(feId, "str").AsDouble(0.0);
+                double spd   = Gml::GetInstVar(feId, "spd").AsDouble(0.0);
+                int undead   = Gml::GetInstVar(feId, "undead").AsInt(0);
+                int soul     = Gml::GetInstVar(feId, "soul").AsInt(0);
                 int bbCard   = g_LastBattleBackdropCardId;
 
                 bool sprOk = fiendDef &&
@@ -2550,12 +2550,12 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                          tname.c_str(), hpMax, str, spd, undead, soul, sprOk ? 1 : 0, bbCard);
                 g_CEBattleDetail = bbuf;
 
-                g_CEXpBefore = YYTK::GetGlobalVar("XP").AsDouble(0.0);
-                g_CENewPerkBefore = YYTK::GetGlobalVar("NEW_PERK").AsInt(0);
-                double killList = YYTK::GetGlobalVar("stat_kill_list").AsDouble(-1.0);
+                g_CEXpBefore = Gml::GetGlobalVar("XP").AsDouble(0.0);
+                g_CENewPerkBefore = Gml::GetGlobalVar("NEW_PERK").AsInt(0);
+                double killList = Gml::GetGlobalVar("stat_kill_list").AsDouble(-1.0);
                 g_CEKillsBefore = (fiendId >= 0 && DsListExists(killList) &&
-                                   YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(killList)}).AsInt(0) > fiendId)
-                                ? YYTK::CallBuiltin("ds_list_find_value", {RValue::FromDouble(killList), RValue::FromDouble(static_cast<double>(fiendId))}).AsDouble(0.0)
+                                   Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(killList)}).AsInt(0) > fiendId)
+                                ? Gml::CallBuiltin("ds_list_find_value", {RValue::FromDouble(killList), RValue::FromDouble(static_cast<double>(fiendId))}).AsDouble(0.0)
                                 : -1.0;
 
                 CaptureGameScreenshot("10_custom_enemy_battle.png");
@@ -2567,11 +2567,11 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
         case AutoTestPhase::ExpeditionCustomEnemyFightWait: {
             if (strcmp(eventName, "gml_Object_o_controller_Step_0") == 0 && g_PendingShotName.empty()) {
-                int fights = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
+                int fights = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
                 if (fights > 0) {
-                    YYTK::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
-                    YYTK::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
-                    YYTK::SetGlobalVar("opt_fspeed",  RValue::FromDouble(1.0));
+                    Gml::SetGlobalVar("fight_pause", RValue::FromDouble(0.0));
+                    Gml::SetGlobalVar("road_pause",  RValue::FromDouble(1.0));
+                    Gml::SetGlobalVar("opt_fspeed",  RValue::FromDouble(1.0));
                     if (++g_CEWaitFrames > 600) {
                         if (g_CESpawnerTid > 0.0) {
                             DestroyTestNotRoadTile(g_CESpawnerTid, g_CESpawnerGx, g_CESpawnerGy);
@@ -2585,12 +2585,12 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
 
                 const CustomEnemyDef* fiendDef = FindCustomEnemyByKey("PlaceholderFiend", "example_pack");
                 int fiendId = fiendDef ? fiendDef->id : -1;
-                double xpAfter = YYTK::GetGlobalVar("XP").AsDouble(0.0);
-                int newPerkAfter = YYTK::GetGlobalVar("NEW_PERK").AsInt(0);
-                double killList = YYTK::GetGlobalVar("stat_kill_list").AsDouble(-1.0);
+                double xpAfter = Gml::GetGlobalVar("XP").AsDouble(0.0);
+                int newPerkAfter = Gml::GetGlobalVar("NEW_PERK").AsInt(0);
+                double killList = Gml::GetGlobalVar("stat_kill_list").AsDouble(-1.0);
                 double killsAfter = (fiendId >= 0 && DsListExists(killList) &&
-                                     YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(killList)}).AsInt(0) > fiendId)
-                                  ? YYTK::CallBuiltin("ds_list_find_value", {RValue::FromDouble(killList), RValue::FromDouble(static_cast<double>(fiendId))}).AsDouble(0.0)
+                                     Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(killList)}).AsInt(0) > fiendId)
+                                  ? Gml::CallBuiltin("ds_list_find_value", {RValue::FromDouble(killList), RValue::FromDouble(static_cast<double>(fiendId))}).AsDouble(0.0)
                                   : -1.0;
 
                 bool killOk = (g_CEKillsBefore >= 0.0) && (killsAfter >= g_CEKillsBefore + 1.0);
@@ -2623,10 +2623,10 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst) {
                 snprintf(errBuf, sizeof(errBuf), "yy_errors=%d", g_AutoTestYYErrorCount);
                 RecordBool("zero_yy_errors", g_AutoTestYYErrorCount == 0, errBuf);
                 WriteAutoTestReport();
-                if (YYTK::g_LogFile) fflush(YYTK::g_LogFile);
+                if (Gml::g_LogFile) fflush(Gml::g_LogFile);
                 g_ATGameEndCalled = true;
                 g_ATPhase = AutoTestPhase::Done;
-                YYTK::CallBuiltin("game_end", {});
+                Gml::CallBuiltin("game_end", {});
             }
             break;
         }

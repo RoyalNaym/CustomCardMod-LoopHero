@@ -706,7 +706,7 @@ std::string CreateTempPngPath(const char* tag) {
     char tempDir[MAX_PATH] = {};
     DWORD len = GetTempPathA(MAX_PATH, tempDir);
     if (len == 0 || len >= MAX_PATH) {
-        snprintf(tempDir, sizeof(tempDir), "%s\\", YYTK::g_ExeDir);
+        snprintf(tempDir, sizeof(tempDir), "%s\\", Gml::g_ExeDir);
     }
     char out[MAX_PATH] = {};
     snprintf(out, sizeof(out), "%slh_cc_%lu_%lu_%s.png",

@@ -1,6 +1,9 @@
 #pragma once
 
-#include "yytk_min.hpp"
+#include "../PluginSetup.h"
+#include "../LH/CallbackCore.h"
+#include "gml_bindings.hpp"
+#include "mod_constants.hpp"
 #include "detour.hpp"
 #include "json_min.hpp"
 
@@ -227,16 +230,6 @@ struct CustomCardDef {
     bool HasEnemySpawner() const { return spawnEnemyId >= 0 && spawnIntervalDays >= 1 && spawnChance > 0.0; }
 };
 
-// CallbackCore exports
-using FNCoreReady = bool(*)();
-using FNPatchCallback = int(*)(void* codeEvent, void* rawCCAttr);
-using FNInstallPatch = void(*)(FNPatchCallback);
-
-struct CallbackCoreAttributes {
-    int call;
-};
-constexpr int CC_CALL_CANCELLED = 0;
-
 struct TileFlashEntry {
     int spr = -1;
     int subimg = 0;
@@ -397,10 +390,6 @@ extern bool g_EnemyTypesSynced;
 extern int g_OrigStatKillListSize;
 extern int g_OrigStatDeathEnemyListSize;
 extern std::unordered_map<int, int> g_SpawnerTileDayCounter;
-
-extern YYTKPlugin* g_PluginObject;
-extern FNInstallPatch pInstallPrePatch;
-extern FNInstallPatch pInstallPostPatch;
 
 extern bool g_MainInitAttempted;
 extern bool g_AssetsLoaded;
@@ -608,8 +597,8 @@ RValue* __cdecl HookCardDeckShuffle(CInstance* self, CInstance* other, RValue* r
 RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 RValue* __cdecl HookSaveGame(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 RValue* __cdecl HookSndCrd(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
-int CodePrePatch(void* rawEvent, void* rawCCAttr);
-int CodePostPatch(void* rawEvent, void* rawCCAttr);
+int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr);
+int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr);
 
 // Cross-module declarations: sprite_gen.cpp
 bool WriteRgbaPngFile(const char* path, int w, int h, const uint8_t* rgba);
@@ -630,5 +619,6 @@ void AutoTestOnEvent(const char* eventName, CInstance* selfInst);
 // Cross-module declarations: main.cpp
 bool IsYYToolkitInitComplete();
 void InitOnMainThread(const char* triggerEvent);
+void ShutdownMod();
 
 } // namespace CustomCardMod

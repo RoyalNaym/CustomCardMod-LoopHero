@@ -1,0 +1,74 @@
+name: build-and-release
+
+on:
+  push:
+    branches: ["**"]
+
+jobs:
+  build:
+    name: Build (Release x86)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build
+        shell: cmd
+        run: |
+          msbuild CustomCardMod.sln /nologo /m /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143
+
+      - name: Locate DLL
+        id: dll
+        shell: pwsh
+        run: |
+          $dll = "build\LH_CustomCard.dll"
+          if (-not (Test-Path $dll)) { throw "LH_CustomCard.dll not found in build output" }
+          Write-Host "Found DLL: $((Resolve-Path $dll).Path)"
+          "path=$((Resolve-Path $dll).Path)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload DLL artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LH_CustomCard
+          path: ${{ steps.dll.outputs.path }}
+
+  release:
+    name: Create release
+    needs: build
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download DLL artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: LH_CustomCard
+          path: release
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.sha }}
+        run: |
+          DATE=$(date -u +%Y.%m.%d)
+          TAG="v.${DATE}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            N=1
+            while gh release view "${TAG}-${N}" >/dev/null 2>&1; do
+              N=$((N+1))
+            done
+            TAG="${TAG}-${N}"
+          fi
+          gh release create "${TAG}" \
+            --target "${VERSION}" \
+            --title "Release ${DATE}" \
+            --notes "Automated build of LH_CustomCard for commit ${VERSION:0:7}" \
+            --latest \
+            "release/LH_CustomCard.dll"

@@ -10,20 +10,20 @@ namespace CustomCardMod {
 // ---------------------------------------------------------------------------
 bool IsRoadTileId(double tid) {
     if (tid <= 0.0) return false;
-    return YYTK::GetInstVar(tid, "object_index").AsInt(-1) == OBJ_O_ROAD;
+    return Gml::GetInstVar(tid, "object_index").AsInt(-1) == OBJ_O_ROAD;
 }
 
 bool IsRoadContext(CInstance* self, const CustomCardDef& def) {
     if (!def.HasRoadSprites()) return false;
     if (def.cardType == CARD_TYPE_ROAD) return true;
     if (!self) return false;
-    int objIdx = YYTK::GetInstVar(self, "object_index").AsInt(-1);
+    int objIdx = Gml::GetInstVar(self, "object_index").AsInt(-1);
     if (objIdx == OBJ_O_ROAD) return true;
     if (objIdx == OBJ_O_NOT_ROAD) return false;
     if (objIdx == OBJ_O_TILE_REMEMBER) {
-        double parentId = YYTK::GetInstVar(self, "parent_id").AsDouble(-1.0);
+        double parentId = Gml::GetInstVar(self, "parent_id").AsDouble(-1.0);
         if (parentId > 0.0 &&
-            YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(parentId)}).AsDouble() > 0.5) {
+            Gml::CallBuiltin("instance_exists", {RValue::FromDouble(parentId)}).AsDouble() > 0.5) {
             return IsRoadTileId(parentId);
         }
     }
@@ -37,29 +37,29 @@ void ApplyCustomTileVars(double tid, const CustomCardDef& def) {
     int glowSpr = useRoadSprites ? (def.roadGlowSpr >= 0 ? def.roadGlowSpr : SPR_S_LANDS_GLOW) : SPR_S_LANDS_GLOW;
     int buildSpr = useRoadSprites ? (def.roadBuildSpr >= 0 ? def.roadBuildSpr : SPR_S_LANDS_BUILD) : SPR_S_LANDS_BUILD;
 
-    YYTK::SetInstVar(tid, "road_index", RValue::FromDouble(static_cast<double>(def.id)));
-    YYTK::SetInstVar(tid, "img",        RValue::FromDouble(static_cast<double>(def.id)));
-    YYTK::SetInstVar(tid, "spr_glow",   RValue::FromDouble(static_cast<double>(glowSpr)));
-    YYTK::SetInstVar(tid, "spr_chb",    RValue::FromDouble(static_cast<double>(buildSpr)));
+    Gml::SetInstVar(tid, "road_index", RValue::FromDouble(static_cast<double>(def.id)));
+    Gml::SetInstVar(tid, "img",        RValue::FromDouble(static_cast<double>(def.id)));
+    Gml::SetInstVar(tid, "spr_glow",   RValue::FromDouble(static_cast<double>(glowSpr)));
+    Gml::SetInstVar(tid, "spr_chb",    RValue::FromDouble(static_cast<double>(buildSpr)));
 
     if (useRoadSprites) {
-        if (def.cardType != CARD_TYPE_ROAD || YYTK::GetInstVar(tid, "transform").AsInt(-1) == def.swapPlaceId) {
-            YYTK::SetInstVar(tid, "transform", RValue::FromDouble(static_cast<double>(def.id)));
+        if (def.cardType != CARD_TYPE_ROAD || Gml::GetInstVar(tid, "transform").AsInt(-1) == def.swapPlaceId) {
+            Gml::SetInstVar(tid, "transform", RValue::FromDouble(static_cast<double>(def.id)));
         }
         if (def.cardType == CARD_TYPE_ROAD) {
-            YYTK::SetInstVar(tid, "roaddraw",     RValue::FromDouble(-1.0));
-            YYTK::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
+            Gml::SetInstVar(tid, "roaddraw",     RValue::FromDouble(-1.0));
+            Gml::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
         } else {
-            YYTK::SetInstVar(tid, "roaddraw",     RValue::FromDouble(static_cast<double>(def.id)));
-            YYTK::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(def.roadNormalSpr)));
+            Gml::SetInstVar(tid, "roaddraw",     RValue::FromDouble(static_cast<double>(def.id)));
+            Gml::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(def.roadNormalSpr)));
         }
     } else {
-        if (YYTK::GetInstVar(tid, "transform").AsInt(-1) == def.swapPlaceId) {
-            YYTK::SetInstVar(tid, "transform", RValue::FromDouble(static_cast<double>(def.id)));
+        if (Gml::GetInstVar(tid, "transform").AsInt(-1) == def.swapPlaceId) {
+            Gml::SetInstVar(tid, "transform", RValue::FromDouble(static_cast<double>(def.id)));
         }
-        YYTK::SetInstVar(tid, "roaddraw", RValue::FromDouble(-1.0));
+        Gml::SetInstVar(tid, "roaddraw", RValue::FromDouble(-1.0));
         if (!def.HasMegaSprites()) {
-            YYTK::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
+            Gml::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
         }
     }
     ApplyCardFieldsToTileId(tid, def);
@@ -67,50 +67,50 @@ void ApplyCustomTileVars(double tid, const CustomCardDef& def) {
 
 void FixTileRememberInstance(double remId, const CustomCardDef& def) {
     if (remId <= 0.0) return;
-    int parentId = YYTK::GetInstVar(remId, "parent_id").AsInt(-1);
-    int parentRoadIn = YYTK::GetInstVar(remId, "parent_roadin").AsInt(-1);
+    int parentId = Gml::GetInstVar(remId, "parent_id").AsInt(-1);
+    int parentRoadIn = Gml::GetInstVar(remId, "parent_roadin").AsInt(-1);
     bool useRoadSprites = (def.cardType == CARD_TYPE_ROAD && def.HasRoadSprites());
     if (!useRoadSprites && def.HasRoadSprites() && parentId > 0 &&
-        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(static_cast<double>(parentId))}).AsDouble() > 0.5) {
+        Gml::CallBuiltin("instance_exists", {RValue::FromDouble(static_cast<double>(parentId))}).AsDouble() > 0.5) {
         useRoadSprites = IsRoadTileId(static_cast<double>(parentId));
     }
 
     int glowSpr = (useRoadSprites && def.roadGlowSpr >= 0) ? def.roadGlowSpr : SPR_S_LANDS_GLOW;
     if (parentId > 0 || parentRoadIn == def.swapPlaceId) {
-        YYTK::SetInstVar(remId, "parent_roadin", RValue::FromDouble(static_cast<double>(def.id)));
+        Gml::SetInstVar(remId, "parent_roadin", RValue::FromDouble(static_cast<double>(def.id)));
     }
-    YYTK::SetInstVar(remId, "spr_glow", RValue::FromDouble(static_cast<double>(glowSpr)));
+    Gml::SetInstVar(remId, "spr_glow", RValue::FromDouble(static_cast<double>(glowSpr)));
     if (useRoadSprites && def.roadBuildSpr >= 0) {
-        YYTK::SetInstVar(remId, "spr_chb", RValue::FromDouble(static_cast<double>(def.roadBuildSpr)));
+        Gml::SetInstVar(remId, "spr_chb", RValue::FromDouble(static_cast<double>(def.roadBuildSpr)));
     } else {
-        YYTK::SetInstVar(remId, "spr_chb", RValue::FromDouble(static_cast<double>(SPR_S_LANDS_BUILD)));
-        YYTK::SetInstVar(remId, "img",     RValue::FromDouble(static_cast<double>(def.id)));
-        if (YYTK::GetInstVar(remId, "img_prev").AsInt(-1) == def.swapPlaceId) {
-            YYTK::SetInstVar(remId, "img_prev", RValue::FromDouble(static_cast<double>(def.id)));
+        Gml::SetInstVar(remId, "spr_chb", RValue::FromDouble(static_cast<double>(SPR_S_LANDS_BUILD)));
+        Gml::SetInstVar(remId, "img",     RValue::FromDouble(static_cast<double>(def.id)));
+        if (Gml::GetInstVar(remId, "img_prev").AsInt(-1) == def.swapPlaceId) {
+            Gml::SetInstVar(remId, "img_prev", RValue::FromDouble(static_cast<double>(def.id)));
         }
     }
 }
 
 void SyncMapGridCellForTile(double tid, const CustomCardDef& def) {
     if (tid <= 0.0) return;
-    double mapGridId = YYTK::GetGlobalVar("map_grid").AsDouble(-1.0);
+    double mapGridId = Gml::GetGlobalVar("map_grid").AsDouble(-1.0);
     if (!DsGridExists(mapGridId)) return;
 
-    double targetX = YYTK::GetInstVar(tid, "x").AsDouble(-1.0);
-    double targetY = YYTK::GetInstVar(tid, "y").AsDouble(-1.0);
+    double targetX = Gml::GetInstVar(tid, "x").AsDouble(-1.0);
+    double targetY = Gml::GetInstVar(tid, "y").AsDouble(-1.0);
     if (targetX < 0.0 || targetY < 0.0) return;
 
     int gx = static_cast<int>(lround(targetX / 25.0));
     int gy = static_cast<int>(lround(targetY / 25.0));
     if (gx < 0 || gy < 0) return;
 
-    int gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(mapGridId)}).AsInt(0);
-    int gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(mapGridId)}).AsInt(0);
+    int gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(mapGridId)}).AsInt(0);
+    int gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(mapGridId)}).AsInt(0);
     if (gx < gw && gy < gh) {
-        if (YYTK::CallBuiltin("ds_grid_get", {
+        if (Gml::CallBuiltin("ds_grid_get", {
             RValue::FromDouble(mapGridId), RValue::FromDouble(static_cast<double>(gx)), RValue::FromDouble(static_cast<double>(gy))
         }).AsInt(-1) == def.swapPlaceId) {
-            YYTK::CallBuiltin("ds_grid_set", {
+            Gml::CallBuiltin("ds_grid_set", {
                 RValue::FromDouble(mapGridId), RValue::FromDouble(static_cast<double>(gx)), RValue::FromDouble(static_cast<double>(gy)),
                 RValue::FromDouble(static_cast<double>(def.id))
             });
@@ -119,7 +119,7 @@ void SyncMapGridCellForTile(double tid, const CustomCardDef& def) {
 }
 void TriggerQuickHeal(CInstance* caller, double amount) {
     if (!OrigHeroQuickHeal || amount <= 0.0) return;
-    CInstance* targetInst = caller ? caller : YYTK::GlobalInst();
+    CInstance* targetInst = caller ? caller : Gml::GlobalInst();
     if (!targetInst) return;
     RValue arg = RValue::FromDouble(amount);
     RValue* argPtr = &arg;
@@ -136,12 +136,12 @@ GridCellValues ReadAllGridsAt(int gx, int gy) {
     if (gx < 0 || gy < 0) return v;
 
     auto readOne = [&](const char* name, bool& hasFlag, double& outVal) {
-        double gid = YYTK::GetGlobalVar(name).AsDouble(-1.0);
+        double gid = Gml::GetGlobalVar(name).AsDouble(-1.0);
         if (!DsGridExists(gid)) return;
-        int gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(gid)}).AsInt(0);
-        int gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(gid)}).AsInt(0);
+        int gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(gid)}).AsInt(0);
+        int gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(gid)}).AsInt(0);
         if (gx < gw && gy < gh) {
-            outVal = YYTK::CallBuiltin("ds_grid_get", {
+            outVal = Gml::CallBuiltin("ds_grid_get", {
                 RValue::FromDouble(gid), RValue::FromDouble(gx), RValue::FromDouble(gy)
             }).AsDouble(0.0);
             hasFlag = true;
@@ -162,12 +162,12 @@ void WriteAllGridsAt(int gx, int gy, const GridCellValues& v, bool writeImg) {
 
     auto writeOne = [&](const char* name, bool hasFlag, double val) {
         if (!hasFlag) return;
-        double gid = YYTK::GetGlobalVar(name).AsDouble(-1.0);
+        double gid = Gml::GetGlobalVar(name).AsDouble(-1.0);
         if (!DsGridExists(gid)) return;
-        int gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(gid)}).AsInt(0);
-        int gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(gid)}).AsInt(0);
+        int gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(gid)}).AsInt(0);
+        int gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(gid)}).AsInt(0);
         if (gx < gw && gy < gh) {
-            YYTK::CallBuiltin("ds_grid_set", {
+            Gml::CallBuiltin("ds_grid_set", {
                 RValue::FromDouble(gid), RValue::FromDouble(static_cast<double>(gx)), RValue::FromDouble(static_cast<double>(gy)),
                 RValue::FromDouble(val)
             });
@@ -180,19 +180,19 @@ void WriteAllGridsAt(int gx, int gy, const GridCellValues& v, bool writeImg) {
 }
 
 void ComputeBoardGridInfo(const std::vector<BoardTile>& rawTiles) {
-    double roadGridId = YYTK::GetGlobalVar("map_grid_road").AsDouble(-1.0);
-    double mapGridId  = YYTK::GetGlobalVar("map_grid").AsDouble(-1.0);
+    double roadGridId = Gml::GetGlobalVar("map_grid_road").AsDouble(-1.0);
+    double mapGridId  = Gml::GetGlobalVar("map_grid").AsDouble(-1.0);
     bool hasRoadGrid  = DsGridExists(roadGridId);
     bool hasMapGrid   = DsGridExists(mapGridId);
 
     int gw = 21;
     int gh = 13;
     if (hasRoadGrid) {
-        gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(roadGridId)}).AsInt(21);
-        gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(roadGridId)}).AsInt(13);
+        gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(roadGridId)}).AsInt(21);
+        gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(roadGridId)}).AsInt(13);
     } else if (hasMapGrid) {
-        gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(mapGridId)}).AsInt(21);
-        gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(mapGridId)}).AsInt(13);
+        gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(mapGridId)}).AsInt(21);
+        gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(mapGridId)}).AsInt(13);
     }
 
     double minRoadY = 1e9;
@@ -203,7 +203,7 @@ void ComputeBoardGridInfo(const std::vector<BoardTile>& rawTiles) {
         if (!t.isRoad) continue;
         hasAnyRoad = true;
         if (t.y < minRoadY) minRoadY = t.y;
-        double d = YYTK::GetInstVar(t.tid, "depth").AsDouble(0.0);
+        double d = Gml::GetInstVar(t.tid, "depth").AsDouble(0.0);
         roadYDepths.emplace_back(t.y, d);
     }
 
@@ -237,7 +237,7 @@ void ComputeBoardGridInfo(const std::vector<BoardTile>& rawTiles) {
     g_BoardGrid.refY       = refY;
 
     if (!g_LoggedBoardGrid) {
-        YYTK::Log(CLR_AQUA, "BoardGridInfo: origin=(0,0) size=%dx%d minGy=%d depthBase=%.1f slope=%.3f refY=%.0f",
+        Gml::Log(CLR_AQUA, "BoardGridInfo: origin=(0,0) size=%dx%d minGy=%d depthBase=%.1f slope=%.3f refY=%.0f",
                   gw, gh, minGy, depthBase, depthSlope, refY);
         g_LoggedBoardGrid = true;
     }
@@ -250,24 +250,24 @@ std::vector<BoardTile> CollectBoardTiles(bool includeRoad, bool includeNotRoad) 
     double minY = 1e9;
 
     auto collectObj = [&](int objId, bool isRoadFlag) {
-        int cnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(objId))}).AsInt(0);
+        int cnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(objId))}).AsInt(0);
         for (int i = 0; i < cnt; ++i) {
-            double tid = YYTK::CallBuiltin("instance_find", {
+            double tid = Gml::CallBuiltin("instance_find", {
                 RValue::FromDouble(static_cast<double>(objId)),
                 RValue::FromDouble(static_cast<double>(i))
             }).AsDouble(-1.0);
             if (tid <= 0.0) continue;
             int intTid = static_cast<int>(tid);
             if (!seenIds.insert(intTid).second) continue;
-            double tx = YYTK::GetInstVar(tid, "x").AsDouble(0.0);
-            double ty = YYTK::GetInstVar(tid, "y").AsDouble(0.0);
+            double tx = Gml::GetInstVar(tid, "x").AsDouble(0.0);
+            double ty = Gml::GetInstVar(tid, "y").AsDouble(0.0);
             if (tx < minX) minX = tx;
             if (ty < minY) minY = ty;
             BoardTile bt{};
             bt.tid    = tid;
             bt.isRoad = isRoadFlag;
-            bt.ridx   = YYTK::GetInstVar(tid, "road_index").AsInt(-999);
-            bt.state  = YYTK::GetInstVar(tid, "state").AsInt(0);
+            bt.ridx   = Gml::GetInstVar(tid, "road_index").AsInt(-999);
+            bt.state  = Gml::GetInstVar(tid, "state").AsInt(0);
             bt.x      = tx;
             bt.y      = ty;
             tiles.push_back(bt);
@@ -309,7 +309,7 @@ void EnsureEmptyNotRoadGridVals(const std::vector<BoardTile>& allTiles) {
                 if (cand.valid && cand.hasMapGrid && cand.mapGridVal == -1.0 &&
                     cand.hasRoadGrid && (cand.roadGridVal == 1.0 || cand.roadGridVal == 2.0)) {
                     g_EmptyNotRoadGridVals = cand;
-                    YYTK::Log(CLR_AQUA, "EmptyGridVals at (%d,%d): map=%.0f road=%.0f img=%.0f rem=%.0f",
+                    Gml::Log(CLR_AQUA, "EmptyGridVals at (%d,%d): map=%.0f road=%.0f img=%.0f rem=%.0f",
                               gx, gy,
                               g_EmptyNotRoadGridVals.mapGridVal,
                               g_EmptyNotRoadGridVals.roadGridVal,
@@ -324,12 +324,12 @@ void EnsureEmptyNotRoadGridVals(const std::vector<BoardTile>& allTiles) {
 
 void SetOccupancyGridAt(int gx, int gy, double mapGridVal, bool updateRemember, double rememberVal) {
     if (gx < 0 || gy < 0) return;
-    double mapGridId = YYTK::GetGlobalVar("map_grid").AsDouble(-1.0);
+    double mapGridId = Gml::GetGlobalVar("map_grid").AsDouble(-1.0);
     if (DsGridExists(mapGridId)) {
-        int gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(mapGridId)}).AsInt(0);
-        int gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(mapGridId)}).AsInt(0);
+        int gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(mapGridId)}).AsInt(0);
+        int gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(mapGridId)}).AsInt(0);
         if (gx < gw && gy < gh) {
-            YYTK::CallBuiltin("ds_grid_set", {
+            Gml::CallBuiltin("ds_grid_set", {
                 RValue::FromDouble(mapGridId),
                 RValue::FromDouble(static_cast<double>(gx)),
                 RValue::FromDouble(static_cast<double>(gy)),
@@ -338,12 +338,12 @@ void SetOccupancyGridAt(int gx, int gy, double mapGridVal, bool updateRemember, 
         }
     }
     if (updateRemember) {
-        double remGridId = YYTK::GetGlobalVar("remember_grid").AsDouble(-1.0);
+        double remGridId = Gml::GetGlobalVar("remember_grid").AsDouble(-1.0);
         if (DsGridExists(remGridId)) {
-            int gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(remGridId)}).AsInt(0);
-            int gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(remGridId)}).AsInt(0);
+            int gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(remGridId)}).AsInt(0);
+            int gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(remGridId)}).AsInt(0);
             if (gx < gw && gy < gh) {
-                YYTK::CallBuiltin("ds_grid_set", {
+                Gml::CallBuiltin("ds_grid_set", {
                     RValue::FromDouble(remGridId),
                     RValue::FromDouble(static_cast<double>(gx)),
                     RValue::FromDouble(static_cast<double>(gy)),
@@ -359,34 +359,34 @@ SavedTileState SnapshotTileState(double tid, int gx, int gy, bool isRoad) {
     st.isRoad      = isRoad;
     st.gx          = gx;
     st.gy          = gy;
-    st.x           = YYTK::GetInstVar(tid, "x").AsDouble(0.0);
-    st.y           = YYTK::GetInstVar(tid, "y").AsDouble(0.0);
-    st.depth       = YYTK::GetInstVar(tid, "depth").AsDouble(0.0);
-    st.roadIndex   = YYTK::GetInstVar(tid, "road_index").AsInt(0);
-    st.transform   = YYTK::GetInstVar(tid, "transform").AsInt(0);
-    st.img         = YYTK::GetInstVar(tid, "img").AsInt(0);
-    st.state       = YYTK::GetInstVar(tid, "state").AsInt(0);
-    st.roaddraw    = YYTK::GetInstVar(tid, "roaddraw").AsDouble(-1.0);
-    st.spriteIndex = YYTK::GetInstVar(tid, "sprite_index").AsInt(-1);
-    st.sprGlow     = YYTK::GetInstVar(tid, "spr_glow").AsInt(-1);
-    st.sprChb      = YYTK::GetInstVar(tid, "spr_chb").AsInt(-1);
-    st.imageIndex  = YYTK::GetInstVar(tid, "image_index").AsDouble(0.0);
-    st.roadImg     = YYTK::GetInstVar(tid, "road_img").AsInt(0);
+    st.x           = Gml::GetInstVar(tid, "x").AsDouble(0.0);
+    st.y           = Gml::GetInstVar(tid, "y").AsDouble(0.0);
+    st.depth       = Gml::GetInstVar(tid, "depth").AsDouble(0.0);
+    st.roadIndex   = Gml::GetInstVar(tid, "road_index").AsInt(0);
+    st.transform   = Gml::GetInstVar(tid, "transform").AsInt(0);
+    st.img         = Gml::GetInstVar(tid, "img").AsInt(0);
+    st.state       = Gml::GetInstVar(tid, "state").AsInt(0);
+    st.roaddraw    = Gml::GetInstVar(tid, "roaddraw").AsDouble(-1.0);
+    st.spriteIndex = Gml::GetInstVar(tid, "sprite_index").AsInt(-1);
+    st.sprGlow     = Gml::GetInstVar(tid, "spr_glow").AsInt(-1);
+    st.sprChb      = Gml::GetInstVar(tid, "spr_chb").AsInt(-1);
+    st.imageIndex  = Gml::GetInstVar(tid, "image_index").AsDouble(0.0);
+    st.roadImg     = Gml::GetInstVar(tid, "road_img").AsInt(0);
 
-    RValue nameRv = YYTK::GetInstVar(tid, "name");
+    RValue nameRv = Gml::GetInstVar(tid, "name");
     if ((nameRv.Kind & 0x0FFFFFF) == VALUE_STRING) {
         st.hasName = true;
         st.name = nameRv.AsCStr() ? nameRv.AsCStr() : "";
     }
 
-    RValue textRv = YYTK::GetInstVar(tid, "text");
+    RValue textRv = Gml::GetInstVar(tid, "text");
     int tKind = textRv.Kind & 0x0FFFFFF;
     if (tKind == VALUE_ARRAY) {
-        int len = YYTK::CallBuiltin("array_length", {textRv}).AsInt(0);
+        int len = Gml::CallBuiltin("array_length", {textRv}).AsInt(0);
         st.hasTextArr = true;
         st.textLines.reserve(static_cast<size_t>(std::max(0, len)));
         for (int i = 0; i < len; ++i) {
-            RValue elem = YYTK::CallBuiltin("array_get", {textRv, RValue::FromDouble(static_cast<double>(i))});
+            RValue elem = Gml::CallBuiltin("array_get", {textRv, RValue::FromDouble(static_cast<double>(i))});
             st.textLines.emplace_back(elem.AsCStr() ? elem.AsCStr() : "");
         }
     } else if (tKind == VALUE_STRING) {
@@ -400,43 +400,43 @@ SavedTileState SnapshotTileState(double tid, int gx, int gy, bool isRoad) {
 
 void RestoreTileState(double tid, const SavedTileState& st, int gx, int gy) {
     if (tid <= 0.0) return;
-    YYTK::SetInstVar(tid, "road_index",  RValue::FromDouble(static_cast<double>(st.roadIndex)));
-    YYTK::SetInstVar(tid, "transform",   RValue::FromDouble(static_cast<double>(st.transform)));
-    YYTK::SetInstVar(tid, "img",         RValue::FromDouble(static_cast<double>(st.img)));
-    YYTK::SetInstVar(tid, "state",       RValue::FromDouble(static_cast<double>(st.state)));
-    YYTK::SetInstVar(tid, "roaddraw",    RValue::FromDouble(st.roaddraw));
-    YYTK::SetInstVar(tid, "image_index", RValue::FromDouble(st.imageIndex));
-    if (st.spriteIndex >= 0) YYTK::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(st.spriteIndex)));
-    if (st.sprGlow >= 0)     YYTK::SetInstVar(tid, "spr_glow",     RValue::FromDouble(static_cast<double>(st.sprGlow)));
-    if (st.sprChb >= 0)      YYTK::SetInstVar(tid, "spr_chb",      RValue::FromDouble(static_cast<double>(st.sprChb)));
-    if (st.hasName)          YYTK::SetInstVar(tid, "name",         YYTK::MakeString(st.name.c_str()));
+    Gml::SetInstVar(tid, "road_index",  RValue::FromDouble(static_cast<double>(st.roadIndex)));
+    Gml::SetInstVar(tid, "transform",   RValue::FromDouble(static_cast<double>(st.transform)));
+    Gml::SetInstVar(tid, "img",         RValue::FromDouble(static_cast<double>(st.img)));
+    Gml::SetInstVar(tid, "state",       RValue::FromDouble(static_cast<double>(st.state)));
+    Gml::SetInstVar(tid, "roaddraw",    RValue::FromDouble(st.roaddraw));
+    Gml::SetInstVar(tid, "image_index", RValue::FromDouble(st.imageIndex));
+    if (st.spriteIndex >= 0) Gml::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(st.spriteIndex)));
+    if (st.sprGlow >= 0)     Gml::SetInstVar(tid, "spr_glow",     RValue::FromDouble(static_cast<double>(st.sprGlow)));
+    if (st.sprChb >= 0)      Gml::SetInstVar(tid, "spr_chb",      RValue::FromDouble(static_cast<double>(st.sprChb)));
+    if (st.hasName)          Gml::SetInstVar(tid, "name",         Gml::MakeString(st.name.c_str()));
 
     if (st.hasTextArr) {
-        RValue arr = YYTK::CallBuiltin("array_create", {
+        RValue arr = Gml::CallBuiltin("array_create", {
             RValue::FromDouble(static_cast<double>(st.textLines.size())),
-            YYTK::MakeString("")
+            Gml::MakeString("")
         });
         if ((arr.Kind & 0x0FFFFFF) == VALUE_ARRAY) {
             for (size_t i = 0; i < st.textLines.size(); ++i) {
-                YYTK::CallBuiltin("array_set", {arr, RValue::FromDouble(static_cast<double>(i)), YYTK::MakeString(st.textLines[i].c_str())});
+                Gml::CallBuiltin("array_set", {arr, RValue::FromDouble(static_cast<double>(i)), Gml::MakeString(st.textLines[i].c_str())});
             }
-            YYTK::SetInstVar(tid, "text", arr);
+            Gml::SetInstVar(tid, "text", arr);
         }
     } else if (st.hasTextStr) {
-        YYTK::SetInstVar(tid, "text", YYTK::MakeString(st.textStr.c_str()));
+        Gml::SetInstVar(tid, "text", Gml::MakeString(st.textStr.c_str()));
     }
 
     if (const CustomCardDef* restoredDef = FindCustomCard(st.roadIndex)) {
         if (restoredDef->HasMegaSprites()) {
-            YYTK::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
-            YYTK::SetInstVar(tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
+            Gml::SetInstVar(tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
+            Gml::SetInstVar(tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
             ApplyCardFieldsToTileId(tid, *restoredDef);
             g_MegaTileCardId[static_cast<int>(tid)] = restoredDef->id;
         } else {
             ApplyCustomTileVars(tid, *restoredDef);
-            YYTK::SetInstVar(tid, "transform",   RValue::FromDouble(static_cast<double>(st.transform)));
-            YYTK::SetInstVar(tid, "state",       RValue::FromDouble(static_cast<double>(st.state)));
-            YYTK::SetInstVar(tid, "image_index", RValue::FromDouble(st.imageIndex));
+            Gml::SetInstVar(tid, "transform",   RValue::FromDouble(static_cast<double>(st.transform)));
+            Gml::SetInstVar(tid, "state",       RValue::FromDouble(static_cast<double>(st.state)));
+            Gml::SetInstVar(tid, "image_index", RValue::FromDouble(st.imageIndex));
         }
     }
 
@@ -449,7 +449,7 @@ void QueueTileFlash(double tid, const CustomCardDef& def, bool isRoad) {
     TileFlashEntry e{};
     if (isRoad && def.roadBuildSpr >= 0) {
         e.spr    = def.roadBuildSpr;
-        e.subimg = YYTK::GetInstVar(tid, "road_img").AsInt(0);
+        e.subimg = Gml::GetInstVar(tid, "road_img").AsInt(0);
     } else {
         e.spr    = SPR_S_LANDS_BUILD;
         e.subimg = def.id;
@@ -467,7 +467,7 @@ void QueueTileFlash(double tid, const SavedTileState& st) {
     TileFlashEntry e{};
     if (st.isRoad && st.sprChb >= 0) {
         e.spr    = st.sprChb;
-        e.subimg = YYTK::GetInstVar(tid, "road_img").AsInt(st.roadImg);
+        e.subimg = Gml::GetInstVar(tid, "road_img").AsInt(st.roadImg);
     } else if (st.sprChb >= 0) {
         e.spr    = st.sprChb;
         e.subimg = st.img;
@@ -493,12 +493,12 @@ static const CustomCardDef* ResolveBattleBackdropCard(CInstance* fightWinInst) {
     static int s_CachedTileRidx = -999;
     static int s_CachedResultId = -1;
 
-    int fightId = ::GetInstanceId(fightWinInst);
-    double targetTile = YYTK::GetInstVar(fightWinInst, "target_tile").AsDouble(-1.0);
-    int winRidx = YYTK::GetInstVar(fightWinInst, "road_index").AsInt(-1);
+    int fightId = Gml::InstanceId(fightWinInst);
+    double targetTile = Gml::GetInstVar(fightWinInst, "target_tile").AsDouble(-1.0);
+    int winRidx = Gml::GetInstVar(fightWinInst, "road_index").AsInt(-1);
     bool targetAlive = (targetTile > 0.0) &&
-                       (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(targetTile)}).AsDouble() > 0.5);
-    int tileRidx = targetAlive ? YYTK::GetInstVar(targetTile, "road_index").AsInt(-1) : winRidx;
+                       (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(targetTile)}).AsDouble() > 0.5);
+    int tileRidx = targetAlive ? Gml::GetInstVar(targetTile, "road_index").AsInt(-1) : winRidx;
 
     if (!g_BattleBackdropDirty &&
         fightId == s_CachedFightId &&
@@ -518,8 +518,8 @@ static const CustomCardDef* ResolveBattleBackdropCard(CInstance* fightWinInst) {
 
     // Priority 2: Orthogonally adjacent tile backdrop (lowest card ID wins deterministically)
     if (!found && targetAlive) {
-        double txw = YYTK::GetInstVar(targetTile, "x").AsDouble(0.0);
-        double tyw = YYTK::GetInstVar(targetTile, "y").AsDouble(0.0);
+        double txw = Gml::GetInstVar(targetTile, "x").AsDouble(0.0);
+        double tyw = Gml::GetInstVar(targetTile, "y").AsDouble(0.0);
         int tx = static_cast<int>(lround((txw - g_BoardGrid.originX) / 25.0));
         int ty = static_cast<int>(lround((tyw - g_BoardGrid.originY) / 25.0));
 
@@ -548,15 +548,15 @@ void DrawCustomBattleBackdrop(CInstance* fightWinInst) {
     const CustomCardDef* def = ResolveBattleBackdropCard(fightWinInst);
     if (!def || !def->HasBattleBackdrop()) return;
 
-    double wx = YYTK::GetInstVar(fightWinInst, "x").AsDouble(0.0);
-    double wy = YYTK::GetInstVar(fightWinInst, "y").AsDouble(0.0);
-    double rscale = YYTK::GetInstVar(fightWinInst, "road_scale").AsDouble(1.0);
+    double wx = Gml::GetInstVar(fightWinInst, "x").AsDouble(0.0);
+    double wy = Gml::GetInstVar(fightWinInst, "y").AsDouble(0.0);
+    double rscale = Gml::GetInstVar(fightWinInst, "road_scale").AsDouble(1.0);
 
     if (!g_LoggedFightWinGeom) {
-        int sprIdx = YYTK::GetInstVar(fightWinInst, "sprite_index").AsInt(-1);
-        int ridx   = YYTK::GetInstVar(fightWinInst, "road_index").AsInt(-1);
-        double tId = YYTK::GetInstVar(fightWinInst, "target_tile").AsDouble(-1.0);
-        YYTK::Log(CLR_AQUA, "o_fight_window geom: pos=(%.1f, %.1f) road_scale=%.2f spr=%d ridx=%d target_tile=%.0f",
+        int sprIdx = Gml::GetInstVar(fightWinInst, "sprite_index").AsInt(-1);
+        int ridx   = Gml::GetInstVar(fightWinInst, "road_index").AsInt(-1);
+        double tId = Gml::GetInstVar(fightWinInst, "target_tile").AsDouble(-1.0);
+        Gml::Log(CLR_AQUA, "o_fight_window geom: pos=(%.1f, %.1f) road_scale=%.2f spr=%d ridx=%d target_tile=%.0f",
                   wx, wy, rscale, sprIdx, ridx, tId);
         g_LoggedFightWinGeom = true;
     }
@@ -567,13 +567,13 @@ void DrawCustomBattleBackdrop(CInstance* fightWinInst) {
     double byVanilla = wy + 41.0;
     double by = byVanilla + def->battleBackdropYOffset;
 
-    RValue prevColor = YYTK::CallBuiltin("draw_get_color", {});
-    RValue prevAlpha = YYTK::CallBuiltin("draw_get_alpha", {});
+    RValue prevColor = Gml::CallBuiltin("draw_get_color", {});
+    RValue prevAlpha = Gml::CallBuiltin("draw_get_alpha", {});
 
     // Clear vanilla 285x24 s_fight_back horizon strip so grey hills never bleed through
-    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
-    YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(0.0)});
-    YYTK::CallBuiltin("draw_rectangle", {
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+    Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(0.0)});
+    Gml::CallBuiltin("draw_rectangle", {
         RValue::FromDouble(bx),
         RValue::FromDouble(byVanilla),
         RValue::FromDouble(bx + 284.0),
@@ -588,7 +588,7 @@ void DrawCustomBattleBackdrop(CInstance* fightWinInst) {
         if (frameIdx < 0) frameIdx += def->battleBackdropFrames;
     }
 
-    YYTK::CallBuiltin("draw_sprite_ext", {
+    Gml::CallBuiltin("draw_sprite_ext", {
         RValue::FromDouble(static_cast<double>(def->battleBackdropSpr)),
         RValue::FromDouble(static_cast<double>(frameIdx)),
         RValue::FromDouble(bx),
@@ -600,8 +600,8 @@ void DrawCustomBattleBackdrop(CInstance* fightWinInst) {
         RValue::FromDouble(1.0)
     }, fightWinInst, fightWinInst);
 
-    YYTK::CallBuiltin("draw_set_color", {prevColor});
-    YYTK::CallBuiltin("draw_set_alpha", {prevAlpha});
+    Gml::CallBuiltin("draw_set_color", {prevColor});
+    Gml::CallBuiltin("draw_set_alpha", {prevAlpha});
 
     ++g_BattleBackdropDrawnCount;
     g_LastBattleBackdropCardId = def->id;
@@ -609,7 +609,7 @@ void DrawCustomBattleBackdrop(CInstance* fightWinInst) {
 
 void TriggerBoardStatRecalc(CInstance* caller) {
     InvalidateBattleBackdropCache();
-    CInstance* target = caller ? caller : YYTK::GlobalInst();
+    CInstance* target = caller ? caller : Gml::GlobalInst();
     if (!target) return;
     RValue dummy;
     if (OrigMountlightCheck) {
@@ -661,14 +661,14 @@ bool TriggerOnPlaceConvertAdjacent(double placedTid, const CustomCardDef& srcDef
         if (g_WandererSavedUnder.find(nbInt) != g_WandererSavedUnder.end()) continue;
 
         ApplyCustomTileVars(nb.tid, *dstDef);
-        YYTK::SetInstVar(nb.tid, "transform", RValue::FromDouble(static_cast<double>(dstDef->id)));
+        Gml::SetInstVar(nb.tid, "transform", RValue::FromDouble(static_cast<double>(dstDef->id)));
         SetOccupancyGridAt(nb.gx, nb.gy, static_cast<double>(dstDef->id));
         QueueTileFlash(nb.tid, *dstDef, nb.isRoad);
         ++convertedCount;
     }
 
     if (convertedCount > 0) {
-        YYTK::Log(CLR_GOLD, "%s converted %d adjacent tile(s) into %s.",
+        Gml::Log(CLR_GOLD, "%s converted %d adjacent tile(s) into %s.",
                   srcDef.name.c_str(), convertedCount, dstDef->name.c_str());
         TriggerBoardStatRecalc(caller);
         return true;
@@ -677,11 +677,11 @@ bool TriggerOnPlaceConvertAdjacent(double placedTid, const CustomCardDef& srcDef
 }
 
 double GetHeroCurrentRoadTileId() {
-    double roadList = YYTK::GetGlobalVar("road_list").AsDouble(-1.0);
+    double roadList = Gml::GetGlobalVar("road_list").AsDouble(-1.0);
     if (!DsListExists(roadList)) return -1.0;
-    int curRoadActive = YYTK::GetGlobalVar("road_active").AsInt(-1);
+    int curRoadActive = Gml::GetGlobalVar("road_active").AsInt(-1);
     if (curRoadActive < 0) return -1.0;
-    return YYTK::CallBuiltin("ds_list_find_value", {
+    return Gml::CallBuiltin("ds_list_find_value", {
         RValue::FromDouble(roadList), RValue::FromDouble(static_cast<double>(curRoadActive))
     }).AsDouble(-1.0);
 }
@@ -694,7 +694,7 @@ bool HasAnyWandererCardDef() {
 }
 
 static void GetWandererStatePath(char* out, size_t cap) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\wanderer_state.json", YYTK::g_ExeDir);
+    snprintf(out, cap, "%s\\Assets\\CustomCard\\wanderer_state.json", Gml::g_ExeDir);
 }
 
 static void AppendJsonEscaped(std::string& out, const std::string& s) {
@@ -819,19 +819,19 @@ void SaveWandererStateToDisk() {
     snprintf(tmpPath, sizeof(tmpPath), "%s.tmp", path);
     FILE* f = fopen(tmpPath, "wb");
     if (!f) {
-        YYTK::Log(CLR_YELLOW, "Failed to open %s for writing.", tmpPath);
+        Gml::Log(CLR_YELLOW, "Failed to open %s for writing.", tmpPath);
         return;
     }
     size_t written = fwrite(json.data(), 1, json.size(), f);
     fclose(f);
     if (written != json.size()) {
         DeleteFileA(tmpPath);
-        YYTK::Log(CLR_YELLOW, "Short write saving %s.", tmpPath);
+        Gml::Log(CLR_YELLOW, "Short write saving %s.", tmpPath);
         return;
     }
     if (!MoveFileExA(tmpPath, path, MOVEFILE_REPLACE_EXISTING)) {
         DeleteFileA(tmpPath);
-        YYTK::Log(CLR_YELLOW, "Failed to replace %s (err=%lu).", path, static_cast<unsigned long>(GetLastError()));
+        Gml::Log(CLR_YELLOW, "Failed to replace %s (err=%lu).", path, static_cast<unsigned long>(GetLastError()));
         return;
     }
     g_WandererDiskCleanInCamp = false;
@@ -848,7 +848,7 @@ static std::vector<ActiveWanderer> LoadSavedWanderersFromDisk() {
     JsonValue root;
     std::string err;
     if (!ParseJsonFile(path, root, err)) {
-        YYTK::Log(CLR_YELLOW, "Failed to parse %s: %s", path, err.c_str());
+        Gml::Log(CLR_YELLOW, "Failed to parse %s: %s", path, err.c_str());
         return result;
     }
     const JsonValue* arr = root.Find("wanderers");
@@ -918,17 +918,17 @@ static std::vector<ActiveWanderer> LoadSavedWanderersFromDisk() {
 }
 
 static void HealCorruptedTerrainGrids(const std::vector<BoardTile>& allTiles) {
-    double roadGridId = YYTK::GetGlobalVar("map_grid_road").AsDouble(-1.0);
+    double roadGridId = Gml::GetGlobalVar("map_grid_road").AsDouble(-1.0);
     if (!DsGridExists(roadGridId)) return;
 
-    int gw = YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(roadGridId)}).AsInt(0);
-    int gh = YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(roadGridId)}).AsInt(0);
+    int gw = Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(roadGridId)}).AsInt(0);
+    int gh = Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(roadGridId)}).AsInt(0);
     if (gw <= 0 || gh <= 0) return;
 
     int validCount = 0;
     for (int gy = g_BoardGrid.minGy; gy < gh; ++gy) {
         for (int gx = 0; gx < gw; ++gx) {
-            double rv = YYTK::CallBuiltin("ds_grid_get", {
+            double rv = Gml::CallBuiltin("ds_grid_get", {
                 RValue::FromDouble(roadGridId),
                 RValue::FromDouble(static_cast<double>(gx)),
                 RValue::FromDouble(static_cast<double>(gy))
@@ -944,15 +944,15 @@ static void HealCorruptedTerrainGrids(const std::vector<BoardTile>& allTiles) {
     roadCells.reserve(allTiles.size() + 1);
     for (const auto& t : allTiles) {
         if (!t.isRoad) continue;
-        int rImg = YYTK::GetInstVar(t.tid, "road_img").AsInt(0);
+        int rImg = Gml::GetInstVar(t.tid, "road_img").AsInt(0);
         roadCells[TileGridKey(t.gx, t.gy)] = rImg;
     }
     if (roadCells.empty()) return;
 
-    double roadImgGridId = YYTK::GetGlobalVar("map_grid_road_img").AsDouble(-1.0);
+    double roadImgGridId = Gml::GetGlobalVar("map_grid_road_img").AsDouble(-1.0);
     bool hasImgGrid = DsGridExists(roadImgGridId);
-    int imgW = hasImgGrid ? YYTK::CallBuiltin("ds_grid_width",  {RValue::FromDouble(roadImgGridId)}).AsInt(0) : 0;
-    int imgH = hasImgGrid ? YYTK::CallBuiltin("ds_grid_height", {RValue::FromDouble(roadImgGridId)}).AsInt(0) : 0;
+    int imgW = hasImgGrid ? Gml::CallBuiltin("ds_grid_width",  {RValue::FromDouble(roadImgGridId)}).AsInt(0) : 0;
+    int imgH = hasImgGrid ? Gml::CallBuiltin("ds_grid_height", {RValue::FromDouble(roadImgGridId)}).AsInt(0) : 0;
 
     int healedRoadCount = 0;
     int healedImgCount = 0;
@@ -974,13 +974,13 @@ static void HealCorruptedTerrainGrids(const std::vector<BoardTile>& allTiles) {
                 }
             }
 
-            double rv = YYTK::CallBuiltin("ds_grid_get", {
+            double rv = Gml::CallBuiltin("ds_grid_get", {
                 RValue::FromDouble(roadGridId),
                 RValue::FromDouble(static_cast<double>(gx)),
                 RValue::FromDouble(static_cast<double>(gy))
             }).AsDouble(-1.0);
             if (rv != 0.0 && rv != 1.0 && rv != 2.0) {
-                YYTK::CallBuiltin("ds_grid_set", {
+                Gml::CallBuiltin("ds_grid_set", {
                     RValue::FromDouble(roadGridId),
                     RValue::FromDouble(static_cast<double>(gx)),
                     RValue::FromDouble(static_cast<double>(gy)),
@@ -990,13 +990,13 @@ static void HealCorruptedTerrainGrids(const std::vector<BoardTile>& allTiles) {
             }
 
             if (hasImgGrid && gx < imgW && gy < imgH) {
-                double iv = YYTK::CallBuiltin("ds_grid_get", {
+                double iv = Gml::CallBuiltin("ds_grid_get", {
                     RValue::FromDouble(roadImgGridId),
                     RValue::FromDouble(static_cast<double>(gx)),
                     RValue::FromDouble(static_cast<double>(gy))
                 }).AsDouble(-1.0);
                 if (trueTerrain == 0 && (iv < 0.0 || iv > 5.0)) {
-                    YYTK::CallBuiltin("ds_grid_set", {
+                    Gml::CallBuiltin("ds_grid_set", {
                         RValue::FromDouble(roadImgGridId),
                         RValue::FromDouble(static_cast<double>(gx)),
                         RValue::FromDouble(static_cast<double>(gy)),
@@ -1004,7 +1004,7 @@ static void HealCorruptedTerrainGrids(const std::vector<BoardTile>& allTiles) {
                     });
                     ++healedImgCount;
                 } else if (trueTerrain != 0 && iv != -1.0) {
-                    YYTK::CallBuiltin("ds_grid_set", {
+                    Gml::CallBuiltin("ds_grid_set", {
                         RValue::FromDouble(roadImgGridId),
                         RValue::FromDouble(static_cast<double>(gx)),
                         RValue::FromDouble(static_cast<double>(gy)),
@@ -1017,7 +1017,7 @@ static void HealCorruptedTerrainGrids(const std::vector<BoardTile>& allTiles) {
     }
 
     if (healedRoadCount > 0 || healedImgCount > 0) {
-        YYTK::Log(CLR_AQUA, "Healed %d terrain cell(s) in map_grid_road and %d cell(s) in map_grid_road_img.",
+        Gml::Log(CLR_AQUA, "Healed %d terrain cell(s) in map_grid_road and %d cell(s) in map_grid_road_img.",
                   healedRoadCount, healedImgCount);
     }
 }
@@ -1036,7 +1036,7 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
                 GridCellValues occVals = ReadAllGridsAt(t.gx, t.gy);
                 if (occVals.valid) {
                     g_OccupiedNotRoadGridVals = occVals;
-                    YYTK::Log(CLR_AQUA, "Rehydrated OccupiedGridVals from (%d,%d) ridx=%d: map=%.0f road=%.0f img=%.0f rem=%.0f",
+                    Gml::Log(CLR_AQUA, "Rehydrated OccupiedGridVals from (%d,%d) ridx=%d: map=%.0f road=%.0f img=%.0f rem=%.0f",
                               t.gx, t.gy, t.ridx,
                               occVals.mapGridVal, occVals.roadGridVal, occVals.roadImgGridVal, occVals.rememberGridVal);
                     break;
@@ -1056,8 +1056,8 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
         anyCustomOnBoard = true;
         if (def->HasMegaSprites()) {
             g_MegaTileCardId[static_cast<int>(t.tid)] = def->id;
-            YYTK::SetInstVar(t.tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
-            YYTK::SetInstVar(t.tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
+            Gml::SetInstVar(t.tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
+            Gml::SetInstVar(t.tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
             ApplyCardFieldsToTileId(t.tid, *def);
         } else {
             ApplyCustomTileVars(t.tid, *def);
@@ -1079,7 +1079,7 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
         if (!aw.hasUnder) {
             aw.under.x = live.x;
             aw.under.y = live.y;
-            aw.under.depth = YYTK::GetInstVar(live.tid, "depth").AsDouble(aw.under.depth);
+            aw.under.depth = Gml::GetInstVar(live.tid, "depth").AsDouble(aw.under.depth);
             aw.under.gridVals.valid = true;
             aw.under.gridVals.hasMapGrid = true;
             aw.under.gridVals.mapGridVal = -1.0;
@@ -1092,7 +1092,7 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
         int gyLog = aw.under.gy;
         g_WandererSavedUnder[intTid] = std::move(aw);
         ++restoredCount;
-        YYTK::Log(CLR_AQUA, "Rehydrated Wanderer %s at (%d,%d) -> id=%d (hasUnder=%d, underRidx=%d).",
+        Gml::Log(CLR_AQUA, "Rehydrated Wanderer %s at (%d,%d) -> id=%d (hasUnder=%d, underRidx=%d).",
                   def->name.c_str(), gxLog, gyLog, intTid, hasUnderLog ? 1 : 0, underRidxLog);
     }
 
@@ -1112,7 +1112,7 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
             aw.under.gy       = t.gy;
             aw.under.x        = t.x;
             aw.under.y        = t.y;
-            aw.under.depth    = YYTK::GetInstVar(t.tid, "depth").AsDouble(0.0);
+            aw.under.depth    = Gml::GetInstVar(t.tid, "depth").AsDouble(0.0);
             aw.under.gridVals = ReadAllGridsAt(t.gx, t.gy);
             aw.under.gridVals.valid = true;
             aw.under.gridVals.hasMapGrid = true;
@@ -1134,13 +1134,13 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
             aw.under.gy        = t.gy;
             aw.under.x         = t.x;
             aw.under.y         = t.y;
-            aw.under.depth     = YYTK::GetInstVar(t.tid, "depth").AsDouble(0.0);
+            aw.under.depth     = Gml::GetInstVar(t.tid, "depth").AsDouble(0.0);
             aw.under.roadIndex = 0;
             aw.under.transform = 0;
             aw.under.img       = 0;
             aw.under.state     = 0;
             aw.under.roaddraw  = -1.0;
-            aw.under.roadImg   = YYTK::GetInstVar(t.tid, "road_img").AsInt(0);
+            aw.under.roadImg   = Gml::GetInstVar(t.tid, "road_img").AsInt(0);
             if (!copiedTemplate) {
                 aw.under.spriteIndex = -1;
                 aw.under.sprGlow     = -1;
@@ -1153,7 +1153,7 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
         }
         g_WandererSavedUnder[intTid] = std::move(aw);
         ++fallbackCount;
-        YYTK::Log(CLR_AQUA, "Registered fallback Wanderer %s at (%d,%d) -> id=%d (isRoad=%d).",
+        Gml::Log(CLR_AQUA, "Registered fallback Wanderer %s at (%d,%d) -> id=%d (isRoad=%d).",
                   def->name.c_str(), t.gx, t.gy, intTid, t.isRoad ? 1 : 0);
     }
 
@@ -1164,24 +1164,24 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
         TriggerBoardStatRecalc(caller);
     }
     if (restoredCount > 0 || fallbackCount > 0) {
-        YYTK::Log(CLR_AQUA, "Expedition rehydration complete: %d saved wanderer(s), %d fallback(s).",
+        Gml::Log(CLR_AQUA, "Expedition rehydration complete: %d saved wanderer(s), %d fallback(s).",
                   restoredCount, fallbackCount);
     }
 }
 
 void ReconcileOblivionedWanderers(CInstance* caller) {
     if (g_WandererSavedUnder.empty()) return;
-    bool heroAlive = (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0);
+    bool heroAlive = (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0);
     bool restoredAny = false;
     bool stateChanged = false;
 
     for (auto it = g_WandererSavedUnder.begin(); it != g_WandererSavedUnder.end(); ) {
         double tid = static_cast<double>(it->first);
-        if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(tid)}).AsDouble() < 0.5) {
+        if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(tid)}).AsDouble() < 0.5) {
             const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
             if (heroAlive && it->second.hasUnder && !it->second.under.isRoad &&
                 (!wDef || wDef->wanderRestoreOnOblivion)) {
-                double newTid = YYTK::CallBuiltin("instance_create_depth", {
+                double newTid = Gml::CallBuiltin("instance_create_depth", {
                     RValue::FromDouble(it->second.under.x),
                     RValue::FromDouble(it->second.under.y),
                     RValue::FromDouble(it->second.under.depth),
@@ -1189,11 +1189,11 @@ void ReconcileOblivionedWanderers(CInstance* caller) {
                 }).AsDouble(-1.0);
                 if (newTid > 0.0) {
                     RestoreTileState(newTid, it->second.under, it->second.under.gx, it->second.under.gy);
-                    YYTK::SetInstVar(newTid, "road_scale",   RValue::FromDouble(1.0));
-                    YYTK::SetInstVar(newTid, "appear_timer", RValue::FromDouble(0.0));
+                    Gml::SetInstVar(newTid, "road_scale",   RValue::FromDouble(1.0));
+                    Gml::SetInstVar(newTid, "appear_timer", RValue::FromDouble(0.0));
                     QueueTileFlash(newTid, it->second.under);
                     restoredAny = true;
-                    YYTK::Log(CLR_AQUA, "Recreated & restored overtaken landscape tile (ridx=%d) under Oblivioned Wanderer -> new id=%d.",
+                    Gml::Log(CLR_AQUA, "Recreated & restored overtaken landscape tile (ridx=%d) under Oblivioned Wanderer -> new id=%d.",
                               it->second.under.roadIndex, static_cast<int>(newTid));
                 }
             }
@@ -1201,14 +1201,14 @@ void ReconcileOblivionedWanderers(CInstance* caller) {
             stateChanged = true;
             continue;
         }
-        int curRidx = YYTK::GetInstVar(tid, "road_index").AsInt(-999);
+        int curRidx = Gml::GetInstVar(tid, "road_index").AsInt(-999);
         if (curRidx != it->second.wanderCardId) {
             const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
             if (it->second.hasUnder && (!wDef || wDef->wanderRestoreOnOblivion)) {
                 RestoreTileState(tid, it->second.under, it->second.under.gx, it->second.under.gy);
                 QueueTileFlash(tid, it->second.under);
                 restoredAny = true;
-                YYTK::Log(CLR_AQUA, "Restored overtaken tile (ridx=%d) under Oblivioned Wanderer at tile id=%d.",
+                Gml::Log(CLR_AQUA, "Restored overtaken tile (ridx=%d) under Oblivioned Wanderer at tile id=%d.",
                           it->second.under.roadIndex, it->first);
             }
             it = g_WandererSavedUnder.erase(it);
@@ -1283,7 +1283,7 @@ void ProcessDailyWanderers(CInstance* caller) {
         if (!wDef || !wDef->effWanderDaily) continue;
 
         if (wInt == curHeroRoadTid) continue;
-        if (wTile.isRoad && YYTK::GetInstVar(wTile.tid, "has_enemy").AsDouble(0.0) > 0.5) continue;
+        if (wTile.isRoad && Gml::GetInstVar(wTile.tid, "has_enemy").AsDouble(0.0) > 0.5) continue;
 
         int dirCount = wDef->wanderIncludeDiagonals ? 8 : 4;
         std::vector<WanderCandidate> candidates;
@@ -1321,7 +1321,7 @@ void ProcessDailyWanderers(CInstance* caller) {
             if (nb.isRoad) {
                 if (!wDef->wanderAllowRoad || !wDef->HasRoadSprites()) continue;
                 if (nbInt == curHeroRoadTid) continue;
-                if (YYTK::GetInstVar(nb.tid, "has_enemy").AsDouble(0.0) > 0.5) continue;
+                if (Gml::GetInstVar(nb.tid, "has_enemy").AsDouble(0.0) > 0.5) continue;
             }
             if (nb.ridx <= 0 && !wDef->wanderAllowEmpty) continue;
             if (nb.ridx > 0  && !wDef->wanderAllowOccupied) continue;
@@ -1335,7 +1335,7 @@ void ProcessDailyWanderers(CInstance* caller) {
         }
 
         if (candidates.empty()) {
-            YYTK::Log(CLR_AQUA, "%s at (%d,%d) has no valid adjacent tile to wander to.",
+            Gml::Log(CLR_AQUA, "%s at (%d,%d) has no valid adjacent tile to wander to.",
                       wDef->name.c_str(), wTile.gx, wTile.gy);
             continue;
         }
@@ -1371,9 +1371,9 @@ void ProcessDailyWanderers(CInstance* caller) {
             dstGridVals.hasRememberGrid = true;
             dstGridVals.rememberGridVal = 0.0;
 
-            YYTK::SetInstVar(wTile.tid, "x",     RValue::FromDouble(dstX));
-            YYTK::SetInstVar(wTile.tid, "y",     RValue::FromDouble(dstY));
-            YYTK::SetInstVar(wTile.tid, "depth", RValue::FromDouble(dstDepth));
+            Gml::SetInstVar(wTile.tid, "x",     RValue::FromDouble(dstX));
+            Gml::SetInstVar(wTile.tid, "y",     RValue::FromDouble(dstY));
+            Gml::SetInstVar(wTile.tid, "depth", RValue::FromDouble(dstDepth));
             SetOccupancyGridAt(cand.gx, cand.gy, static_cast<double>(wDef->id));
             QueueTileFlash(wTile.tid, *wDef, false);
 
@@ -1403,7 +1403,7 @@ void ProcessDailyWanderers(CInstance* caller) {
             }
             if (hadSaved) g_WandererSavedUnder.erase(wInt);
 
-            double newTid = YYTK::CallBuiltin("instance_create_depth", {
+            double newTid = Gml::CallBuiltin("instance_create_depth", {
                 RValue::FromDouble(dstX),
                 RValue::FromDouble(dstY),
                 RValue::FromDouble(dstDepth),
@@ -1411,10 +1411,10 @@ void ProcessDailyWanderers(CInstance* caller) {
             }).AsDouble(-1.0);
             if (newTid > 0.0) {
                 ApplyCustomTileVars(newTid, *wDef);
-                YYTK::SetInstVar(newTid, "transform",    RValue::FromDouble(static_cast<double>(wDef->id)));
-                YYTK::SetInstVar(newTid, "state",        RValue::FromDouble(0.0));
-                YYTK::SetInstVar(newTid, "road_scale",   RValue::FromDouble(1.0));
-                YYTK::SetInstVar(newTid, "appear_timer", RValue::FromDouble(0.0));
+                Gml::SetInstVar(newTid, "transform",    RValue::FromDouble(static_cast<double>(wDef->id)));
+                Gml::SetInstVar(newTid, "state",        RValue::FromDouble(0.0));
+                Gml::SetInstVar(newTid, "road_scale",   RValue::FromDouble(1.0));
+                Gml::SetInstVar(newTid, "appear_timer", RValue::FromDouble(0.0));
                 SetOccupancyGridAt(cand.gx, cand.gy, static_cast<double>(wDef->id));
                 QueueTileFlash(newTid, *wDef, false);
 
@@ -1437,10 +1437,10 @@ void ProcessDailyWanderers(CInstance* caller) {
             SetOccupancyGridAt(wTile.gx, wTile.gy, -1.0, true, 0.0);
             if (hadSaved) g_WandererSavedUnder.erase(wInt);
             g_TileFlashAlpha.erase(wInt);
-            YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(wTile.tid), RValue::FromBool(false)});
+            Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(wTile.tid), RValue::FromBool(false)});
 
             ApplyCustomTileVars(cand.tile.tid, *wDef);
-            YYTK::SetInstVar(cand.tile.tid, "transform", RValue::FromDouble(static_cast<double>(wDef->id)));
+            Gml::SetInstVar(cand.tile.tid, "transform", RValue::FromDouble(static_cast<double>(wDef->id)));
             SetOccupancyGridAt(cand.gx, cand.gy, static_cast<double>(wDef->id));
             QueueTileFlash(cand.tile.tid, *wDef, cand.tile.isRoad);
 
@@ -1461,7 +1461,7 @@ void ProcessDailyWanderers(CInstance* caller) {
             if (hadSaved) g_WandererSavedUnder.erase(wInt);
 
             ApplyCustomTileVars(cand.tile.tid, *wDef);
-            YYTK::SetInstVar(cand.tile.tid, "transform", RValue::FromDouble(static_cast<double>(wDef->id)));
+            Gml::SetInstVar(cand.tile.tid, "transform", RValue::FromDouble(static_cast<double>(wDef->id)));
             SetOccupancyGridAt(cand.gx, cand.gy, static_cast<double>(wDef->id));
             QueueTileFlash(cand.tile.tid, *wDef, cand.tile.isRoad);
 
@@ -1475,7 +1475,7 @@ void ProcessDailyWanderers(CInstance* caller) {
         }
 
         movedAny = true;
-        YYTK::Log(CLR_AQUA, "%s wandered from (%d,%d) to (%d,%d) [%s, saved ridx=%d].",
+        Gml::Log(CLR_AQUA, "%s wandered from (%d,%d) to (%d,%d) [%s, saved ridx=%d].",
                   wDef->name.c_str(), wTile.gx, wTile.gy, cand.gx, cand.gy, dstLabel, savedRidxLog);
     }
 
@@ -1545,12 +1545,12 @@ bool CheckAndFormMegaFeatures(CInstance* caller) {
                     }
 
                     int sliceIdx = dy * 3 + dx;
-                    YYTK::SetInstVar(bt.tid, "road_index",   RValue::FromDouble(static_cast<double>(megaDef->id)));
-                    YYTK::SetInstVar(bt.tid, "img",          RValue::FromDouble(static_cast<double>(megaDef->id)));
-                    YYTK::SetInstVar(bt.tid, "transform",    RValue::FromDouble(static_cast<double>(megaDef->id)));
-                    YYTK::SetInstVar(bt.tid, "state",        RValue::FromDouble(static_cast<double>(sliceIdx)));
-                    YYTK::SetInstVar(bt.tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
-                    YYTK::SetInstVar(bt.tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
+                    Gml::SetInstVar(bt.tid, "road_index",   RValue::FromDouble(static_cast<double>(megaDef->id)));
+                    Gml::SetInstVar(bt.tid, "img",          RValue::FromDouble(static_cast<double>(megaDef->id)));
+                    Gml::SetInstVar(bt.tid, "transform",    RValue::FromDouble(static_cast<double>(megaDef->id)));
+                    Gml::SetInstVar(bt.tid, "state",        RValue::FromDouble(static_cast<double>(sliceIdx)));
+                    Gml::SetInstVar(bt.tid, "spr_glow",     RValue::FromDouble(static_cast<double>(SPR_S_LANDS_GLOW)));
+                    Gml::SetInstVar(bt.tid, "sprite_index", RValue::FromDouble(static_cast<double>(SPR_S_LANDS)));
                     ApplyCardFieldsToTileId(bt.tid, *megaDef);
                     SetOccupancyGridAt(bt.gx, bt.gy, static_cast<double>(megaDef->id));
                     g_MegaTileCardId[static_cast<int>(bt.tid)] = megaDef->id;
@@ -1558,13 +1558,13 @@ bool CheckAndFormMegaFeatures(CInstance* caller) {
                 }
             }
             formed = true;
-            YYTK::Log(CLR_GOLD, "Formed 3x3 %s at grid (%d, %d) (px %.0f, %.0f) from 9 %s.",
+            Gml::Log(CLR_GOLD, "Formed 3x3 %s at grid (%d, %d) (px %.0f, %.0f) from 9 %s.",
                       megaDef->name.c_str(), bx, by, anchorX, anchorY, srcDef.name.c_str());
         }
     }
 
     if (formed) {
-        CInstance* target = caller ? caller : YYTK::GlobalInst();
+        CInstance* target = caller ? caller : Gml::GlobalInst();
         if (target) {
             RValue dummy;
             HookMountlightCheck(target, target, &dummy, 0, nullptr);
@@ -1578,30 +1578,30 @@ bool CheckAndFormMegaFeatures(CInstance* caller) {
 
 double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile) {
     if (roadTileId <= 0.0 || enemyId < 0) return -1.0;
-    if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(roadTileId)}).AsDouble() < 0.5) {
+    if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(roadTileId)}).AsDouble() < 0.5) {
         return -1.0;
     }
 
-    int firefly = YYTK::GetInstVar(roadTileId, "firefly_effect").AsInt(0);
+    int firefly = Gml::GetInstVar(roadTileId, "firefly_effect").AsInt(0);
     int cap = std::min(std::max(1, maxPerTile), std::max(0, 4 - firefly));
     if (cap <= 0) return -1.0;
 
-    double enemyList = YYTK::GetInstVar(roadTileId, "enemy_list").AsDouble(-1.0);
+    double enemyList = Gml::GetInstVar(roadTileId, "enemy_list").AsDouble(-1.0);
     int curSize = 0;
     if (DsListExists(enemyList)) {
-        curSize = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(enemyList)}).AsInt(0);
+        curSize = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(enemyList)}).AsInt(0);
         if (curSize >= cap) return -1.0;
     }
 
     EnsureEnemyStatListsCoverCustomEnemies();
     SyncCustomEnemiesInTypeLists();
 
-    double tx = YYTK::GetInstVar(roadTileId, "x").AsDouble(0.0);
-    double ty = YYTK::GetInstVar(roadTileId, "y").AsDouble(0.0);
-    double tdepth = YYTK::GetInstVar(roadTileId, "depth").AsDouble(0.0);
-    double circle = std::max(1.0, YYTK::GetGlobalVar("circle_num").AsDouble(1.0));
+    double tx = Gml::GetInstVar(roadTileId, "x").AsDouble(0.0);
+    double ty = Gml::GetInstVar(roadTileId, "y").AsDouble(0.0);
+    double tdepth = Gml::GetInstVar(roadTileId, "depth").AsDouble(0.0);
+    double circle = std::max(1.0, Gml::GetGlobalVar("circle_num").AsDouble(1.0));
 
-    double eid = YYTK::CallBuiltin("instance_create_depth", {
+    double eid = Gml::CallBuiltin("instance_create_depth", {
         RValue::FromDouble(tx + 12.0),
         RValue::FromDouble(ty + 12.0),
         RValue::FromDouble(tdepth - 1.0),
@@ -1609,39 +1609,39 @@ double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile) {
     }).AsDouble(-1.0);
     if (eid <= 0.0) return -1.0;
 
-    YYTK::SetInstVar(eid, "enemy_index", RValue::FromDouble(static_cast<double>(enemyId)));
-    YYTK::SetInstVar(eid, "LVL",         RValue::FromDouble(circle));
-    YYTK::SetInstVar(eid, "target_tile", RValue::FromDouble(roadTileId));
-    YYTK::SetInstVar(eid, "target_num",  RValue::FromDouble(static_cast<double>(curSize)));
-    YYTK::SetInstVar(eid, "set",         RValue::FromDouble(1.0));
+    Gml::SetInstVar(eid, "enemy_index", RValue::FromDouble(static_cast<double>(enemyId)));
+    Gml::SetInstVar(eid, "LVL",         RValue::FromDouble(circle));
+    Gml::SetInstVar(eid, "target_tile", RValue::FromDouble(roadTileId));
+    Gml::SetInstVar(eid, "target_num",  RValue::FromDouble(static_cast<double>(curSize)));
+    Gml::SetInstVar(eid, "set",         RValue::FromDouble(1.0));
 
     if (const CustomEnemyDef* cdef = FindCustomEnemy(enemyId)) {
         if (cdef->mapIconSpr >= 0) {
-            YYTK::SetInstVar(eid, "sprite_index", RValue::FromDouble(static_cast<double>(cdef->mapIconSpr)));
+            Gml::SetInstVar(eid, "sprite_index", RValue::FromDouble(static_cast<double>(cdef->mapIconSpr)));
         }
     }
 
     if (DsListExists(enemyList)) {
-        int existingIdx = YYTK::CallBuiltin("ds_list_find_index", {
+        int existingIdx = Gml::CallBuiltin("ds_list_find_index", {
             RValue::FromDouble(enemyList),
             RValue::FromDouble(eid)
         }).AsInt(-1);
         if (existingIdx < 0) {
-            YYTK::CallBuiltin("ds_list_add", {
+            Gml::CallBuiltin("ds_list_add", {
                 RValue::FromDouble(enemyList),
                 RValue::FromDouble(eid)
             });
         }
     }
 
-    YYTK::Log(CLR_AQUA, "Spawned enemy id=%d (inst=%.0f) on road tile %.0f (slot=%d, cap=%d).",
+    Gml::Log(CLR_AQUA, "Spawned enemy id=%d (inst=%.0f) on road tile %.0f (slot=%d, cap=%d).",
               enemyId, eid, roadTileId, curSize, cap);
     return eid;
 }
 
 int TriggerOnPlaceEnemySpawn(double tileId, const CustomCardDef& def) {
     if (!def.HasEnemySpawner() || tileId <= 0.0) return 0;
-    if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(tileId)}).AsDouble() < 0.5) {
+    if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(tileId)}).AsDouble() < 0.5) {
         return 0;
     }
 
@@ -1652,8 +1652,8 @@ int TriggerOnPlaceEnemySpawn(double tileId, const CustomCardDef& def) {
     std::vector<BoardTile> roads = CollectBoardTiles(true, false);
     if (roads.empty()) return 0;
 
-    double sx = YYTK::GetInstVar(tileId, "x").AsDouble(0.0);
-    double sy = YYTK::GetInstVar(tileId, "y").AsDouble(0.0);
+    double sx = Gml::GetInstVar(tileId, "x").AsDouble(0.0);
+    double sy = Gml::GetInstVar(tileId, "y").AsDouble(0.0);
     int sgx = static_cast<int>(lround((sx - g_BoardGrid.originX) / 25.0));
     int sgy = static_cast<int>(lround((sy - g_BoardGrid.originY) / 25.0));
 
@@ -1663,13 +1663,13 @@ int TriggerOnPlaceEnemySpawn(double tileId, const CustomCardDef& def) {
         int dist = abs(rt.gx - sgx) + abs(rt.gy - sgy);
         if (dist != 1) continue;
 
-        int firefly = YYTK::GetInstVar(rt.tid, "firefly_effect").AsInt(0);
+        int firefly = Gml::GetInstVar(rt.tid, "firefly_effect").AsInt(0);
         int cap = std::min(std::max(1, def.spawnMaxPerTile), std::max(0, 4 - firefly));
         if (cap <= 0) continue;
 
-        double enemyList = YYTK::GetInstVar(rt.tid, "enemy_list").AsDouble(-1.0);
+        double enemyList = Gml::GetInstVar(rt.tid, "enemy_list").AsDouble(-1.0);
         if (DsListExists(enemyList)) {
-            int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(enemyList)}).AsInt(0);
+            int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(enemyList)}).AsInt(0);
             if (sz >= cap) continue;
         }
         candidates.push_back(rt.tid);

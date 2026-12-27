@@ -10,7 +10,7 @@ static double g_SavedDoubleShift = 0.0;
 static std::unordered_map<int, double> g_PairedCardBaseDepth;
 
 void __cdecl HookYYErrorShowDialog(const char* msg, int bFatal, int a3) {
-    YYTK::Log(CLR_RED, "GML YYError_ShowDialog (fatal=%d, a3=%d): %s", bFatal, a3, msg ? msg : "<null>");
+    Gml::Log(CLR_RED, "GML YYError_ShowDialog (fatal=%d, a3=%d): %s", bFatal, a3, msg ? msg : "<null>");
     ++g_AutoTestYYErrorCount;
     if (OrigYYErrorShowDialog) {
         OrigYYErrorShowDialog(msg, bFatal, a3);
@@ -26,14 +26,14 @@ RValue* __cdecl HookTextsAll(CInstance* self, CInstance* other, RValue* result, 
         const CustomCardDef* def = FindCustomCard(args[1]->AsInt(-9999));
         if (section && def) {
             if (strcmp(section, "card") == 0) {
-                RValue nameVal = YYTK::MakeString(def->name.c_str());
-                YYTK::SetInstVar(self, "name", nameVal);
+                RValue nameVal = Gml::MakeString(def->name.c_str());
+                Gml::SetInstVar(self, "name", nameVal);
                 if (result) *result = nameVal;
                 return result;
             }
             if (strcmp(section, "cardroad") == 0) {
                 RValue textArr = BuildCardTextArray(*def);
-                YYTK::SetInstVar(self, "text", textArr);
+                Gml::SetInstVar(self, "text", textArr);
                 if (result) *result = textArr;
                 return result;
             }
@@ -43,11 +43,11 @@ RValue* __cdecl HookTextsAll(CInstance* self, CInstance* other, RValue* result, 
 }
 
 RValue* __cdecl HookCardName(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
-    int cid = self ? YYTK::GetInstVar(self, "card_index").AsInt(-1) : -1;
+    int cid = self ? Gml::GetInstVar(self, "card_index").AsInt(-1) : -1;
     if (const CustomCardDef* def = FindCustomCard(cid)) {
         ApplyCardFieldsToInstance(self, *def);
         if (def->isTransformedOnly) {
-            double nonEx = self ? YYTK::GetInstVar(self, "cards_nonexistent").AsDouble(-1.0) : -1.0;
+            double nonEx = self ? Gml::GetInstVar(self, "cards_nonexistent").AsDouble(-1.0) : -1.0;
             DsListEnsureContains(nonEx, cid);
         }
         if (result) *result = RValue::FromDouble(0.0);
@@ -55,7 +55,7 @@ RValue* __cdecl HookCardName(CInstance* self, CInstance* other, RValue* result, 
     }
     if (IsPaddingCardId(cid)) {
         // Skip empty padding frame cleanly so vanilla never spawns a placeholder card
-        double nonEx = self ? YYTK::GetInstVar(self, "cards_nonexistent").AsDouble(-1.0) : -1.0;
+        double nonEx = self ? Gml::GetInstVar(self, "cards_nonexistent").AsDouble(-1.0) : -1.0;
         DsListEnsureContains(nonEx, cid);
         if (result) *result = RValue::FromDouble(0.0);
         return result;
@@ -69,10 +69,10 @@ RValue* __cdecl HookGoodTile(CInstance* self, CInstance* other, RValue* result, 
     bool swappedArg = false;
     double origArgVal = 0.0;
 
-    int handCid = YYTK::GetGlobalVar("card_in_hand").AsInt(-1);
+    int handCid = Gml::GetGlobalVar("card_in_hand").AsInt(-1);
     if (const CustomCardDef* def = FindCustomCard(handCid)) {
         origGlobalId = handCid;
-        YYTK::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(def->swapPlaceId)));
+        Gml::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(def->swapPlaceId)));
         swappedGlobal = true;
     }
     if (argc >= 1 && args && args[0]) {
@@ -90,7 +90,7 @@ RValue* __cdecl HookGoodTile(CInstance* self, CInstance* other, RValue* result, 
         *args[0] = RValue::FromDouble(origArgVal);
     }
     if (swappedGlobal) {
-        YYTK::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(origGlobalId)));
+        Gml::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(origGlobalId)));
     }
     return ret;
 }
@@ -148,9 +148,9 @@ RValue* __cdecl HookTileAppear(CInstance* self, CInstance* other, RValue* result
     const CustomCardDef* pendingDef = g_SwappedMouseCard ? g_SwappedDef
                                   : (g_SwappedHandCard ? FindCustomCard(g_SwappedHandOrigId) : nullptr);
     if (self && pendingDef) {
-        double selfTid = static_cast<double>(::GetInstanceId(self));
-        int ridx = YYTK::GetInstVar(self, "road_index").AsInt(-1);
-        int trns = YYTK::GetInstVar(self, "transform").AsInt(-1);
+        double selfTid = static_cast<double>(Gml::InstanceId(self));
+        int ridx = Gml::GetInstVar(self, "road_index").AsInt(-1);
+        int trns = Gml::GetInstVar(self, "transform").AsInt(-1);
         if (ridx == pendingDef->swapPlaceId || trns == pendingDef->swapPlaceId) {
             ApplyCustomTileVars(selfTid, *pendingDef);
         }
@@ -158,9 +158,9 @@ RValue* __cdecl HookTileAppear(CInstance* self, CInstance* other, RValue* result
 
     RValue* ret = OrigTileAppear(self, other, result, argc, args);
     if (self) {
-        int ridx = YYTK::GetInstVar(self, "road_index").AsInt(-1);
+        int ridx = Gml::GetInstVar(self, "road_index").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(ridx)) {
-            ApplyCustomTileVars(static_cast<double>(::GetInstanceId(self)), *def);
+            ApplyCustomTileVars(static_cast<double>(Gml::InstanceId(self)), *def);
         }
     }
     return ret;
@@ -227,8 +227,8 @@ CustomBoardStatTotals ComputeCustomBoardStatTotals() {
 
 static void AddGlobalStat(const char* name, double delta) {
     if (fabs(delta) <= 1e-9) return;
-    double cur = YYTK::GetGlobalVar(name).AsDouble(0.0);
-    YYTK::SetGlobalVar(name, RValue::FromDouble(cur + delta));
+    double cur = Gml::GetGlobalVar(name).AsDouble(0.0);
+    Gml::SetGlobalVar(name, RValue::FromDouble(cur + delta));
 }
 
 RValue* __cdecl HookItemRecount(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
@@ -237,7 +237,7 @@ RValue* __cdecl HookItemRecount(CInstance* self, CInstance* other, RValue* resul
     if (g_SuppressCustomItemStats) {
         return ret;
     }
-    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0) {
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0) {
         return ret;
     }
 
@@ -264,7 +264,7 @@ RValue* __cdecl HookItemRecount(CInstance* self, CInstance* other, RValue* resul
 RValue* __cdecl HookMountlightCheck(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
     RValue* ret = OrigMountlightCheck(self, other, result, argc, args);
 
-    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0) {
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0) {
         return ret;
     }
 
@@ -278,21 +278,21 @@ RValue* __cdecl HookMountlightCheck(CInstance* self, CInstance* other, RValue* r
     AddGlobalStat("ATTSPDbonus", tot.attackSpeed);
 
     if (fabs(tot.maxHpPercent) > 1e-9) {
-        double curBonus = YYTK::GetGlobalVar("HPbonus").AsDouble(1.0);
+        double curBonus = Gml::GetGlobalVar("HPbonus").AsDouble(1.0);
         double newBonus = curBonus + tot.maxHpPercent;
         if (newBonus < 0.1) newBonus = 0.1;
-        YYTK::SetGlobalVar("HPbonus", RValue::FromDouble(newBonus));
+        Gml::SetGlobalVar("HPbonus", RValue::FromDouble(newBonus));
     }
 
     if (fabs(tot.enemySlow) > 1e-9) {
-        double curSpd = YYTK::GetGlobalVar("ATTSPDfoe_oasis").AsDouble(1.0);
+        double curSpd = Gml::GetGlobalVar("ATTSPDfoe_oasis").AsDouble(1.0);
         double newSpd = curSpd - tot.enemySlow;
         if (newSpd < 0.25) newSpd = 0.25;
-        YYTK::SetGlobalVar("ATTSPDfoe_oasis", RValue::FromDouble(newSpd));
+        Gml::SetGlobalVar("ATTSPDfoe_oasis", RValue::FromDouble(newSpd));
     }
 
     if (OrigItemRecount && !g_InItemRecount) {
-        CInstance* target = self ? self : YYTK::GlobalInst();
+        CInstance* target = self ? self : Gml::GlobalInst();
         if (target) {
             g_InItemRecount = true;
             RValue dummy;
@@ -303,21 +303,21 @@ RValue* __cdecl HookMountlightCheck(CInstance* self, CInstance* other, RValue* r
 
     double dHp = tot.maxHp - g_AppliedFlatHpBonus;
     if (fabs(dHp) > 1e-6) {
-        double newSupl = YYTK::GetGlobalVar("supl_38_bonusHP").AsDouble(0.0) + dHp;
-        YYTK::SetGlobalVar("supl_38_bonusHP", RValue::FromDouble(newSupl));
+        double newSupl = Gml::GetGlobalVar("supl_38_bonusHP").AsDouble(0.0) + dHp;
+        Gml::SetGlobalVar("supl_38_bonusHP", RValue::FromDouble(newSupl));
         g_AppliedFlatHpBonus = tot.maxHp;
     }
     if (OrigHPmax) {
-        CInstance* target = self ? self : YYTK::GlobalInst();
+        CInstance* target = self ? self : Gml::GlobalInst();
         if (target) {
             RValue dummy;
             OrigHPmax(target, target, &dummy, 0, nullptr);
         }
     }
     if (fabs(dHp) > 1e-6) {
-        double curSupl = YYTK::GetGlobalVar("supl_38_bonusHP").AsDouble(0.0);
-        double curMax  = YYTK::GetGlobalVar("HPmax").AsDouble(0.0);
-        YYTK::Log(CLR_AQUA, "Custom flat HP bonus: total=+%.0f (supl_38_bonusHP=%.0f, HPmax=%.0f).",
+        double curSupl = Gml::GetGlobalVar("supl_38_bonusHP").AsDouble(0.0);
+        double curMax  = Gml::GetGlobalVar("HPmax").AsDouble(0.0);
+        Gml::Log(CLR_AQUA, "Custom flat HP bonus: total=+%.0f (supl_38_bonusHP=%.0f, HPmax=%.0f).",
                   g_AppliedFlatHpBonus, curSupl, curMax);
     }
     return ret;
@@ -327,29 +327,29 @@ RValue* __cdecl HookCardDeckShuffle(CInstance* self, CInstance* other, RValue* r
     SyncAllCustomCardsInGlobalDeck();
     EnsureStatBuildCardListCoversCustomCards();
 
-    double cardList = YYTK::GetGlobalVar("_card_list").AsDouble(-1.0);
+    double cardList = Gml::GetGlobalVar("_card_list").AsDouble(-1.0);
     bool listExists = DsListExists(cardList);
-    bool wasEmpty = listExists && (YYTK::CallBuiltin("ds_list_empty", {RValue::FromDouble(cardList)}).AsDouble() > 0.5);
+    bool wasEmpty = listExists && (Gml::CallBuiltin("ds_list_empty", {RValue::FromDouble(cardList)}).AsDouble() > 0.5);
     if (!g_LoggedFirstShuffle) {
-        double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
-        YYTK::Log(CLR_AQUA, "HookCardDeckShuffle active: _card_list=%.0f (exists=%d, empty=%d), card_deck=%.0f",
+        double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
+        Gml::Log(CLR_AQUA, "HookCardDeckShuffle active: _card_list=%.0f (exists=%d, empty=%d), card_deck=%.0f",
                   cardList, listExists ? 1 : 0, wasEmpty ? 1 : 0, deckList);
         g_LoggedFirstShuffle = true;
     }
 
     RValue* ret = OrigCardDeckShuffle(self, other, result, argc, args);
 
-    cardList = YYTK::GetGlobalVar("_card_list").AsDouble(-1.0);
+    cardList = Gml::GetGlobalVar("_card_list").AsDouble(-1.0);
     if (DsListExists(cardList) && (wasEmpty || !g_SeededCurrentCardBag)) {
-        double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
-        int deckSz = DsListExists(deckList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0) : 0;
+        double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
+        int deckSz = DsListExists(deckList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0) : 0;
         bool addedAny = false;
 
         for (const auto& def : g_CustomCards) {
             if (def.isTransformedOnly || def.deckWeight <= 0) continue;
             bool inDeck = def.inDeck;
             if (deckSz > def.id) {
-                inDeck = YYTK::CallBuiltin("ds_list_find_value", {
+                inDeck = Gml::CallBuiltin("ds_list_find_value", {
                     RValue::FromDouble(deckList),
                     RValue::FromDouble(static_cast<double>(def.id))
                 }).AsDouble(0.0) >= 0.5;
@@ -358,17 +358,17 @@ RValue* __cdecl HookCardDeckShuffle(CInstance* self, CInstance* other, RValue* r
             if (DsListFindCard(cardList, def.id) >= 0) continue;
 
             for (int i = 0; i < def.deckWeight; ++i) {
-                YYTK::CallBuiltin("ds_list_add", {
+                Gml::CallBuiltin("ds_list_add", {
                     RValue::FromDouble(cardList),
                     RValue::FromDouble(static_cast<double>(def.id))
                 });
             }
             addedAny = true;
-            int bagSz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(cardList)}).AsInt(0);
-            YYTK::Log(CLR_AQUA, "Added %d %s copies to _card_list (bag size=%d).", def.deckWeight, def.name.c_str(), bagSz);
+            int bagSz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(cardList)}).AsInt(0);
+            Gml::Log(CLR_AQUA, "Added %d %s copies to _card_list (bag size=%d).", def.deckWeight, def.name.c_str(), bagSz);
         }
         if (addedAny) {
-            YYTK::CallBuiltin("ds_list_shuffle", {RValue::FromDouble(cardList)});
+            Gml::CallBuiltin("ds_list_shuffle", {RValue::FromDouble(cardList)});
         }
         g_SeededCurrentCardBag = true;
     }
@@ -381,7 +381,7 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
     SyncAllCustomCardsInGlobalDeck();
 
     if (self) {
-        double dupPre = YYTK::GetInstVar(self, "cards_dup").AsDouble(-1.0);
+        double dupPre = Gml::GetInstVar(self, "cards_dup").AsDouble(-1.0);
         if (DsListExists(dupPre)) {
             for (const auto& def : g_CustomCards) {
                 if (def.isPairedSecondary) {
@@ -394,7 +394,7 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
     RValue* ret = OrigCalcDeck(self, other, result, argc, args);
 
     if (self) {
-        double nonEx = YYTK::GetInstVar(self, "cards_nonexistent").AsDouble(-1.0);
+        double nonEx = Gml::GetInstVar(self, "cards_nonexistent").AsDouble(-1.0);
         if (DsListExists(nonEx)) {
             for (int pid = g_OrigCardFaceCount; pid <= g_CustomCardMaxId; ++pid) {
                 if (IsPaddingCardId(pid)) {
@@ -407,13 +407,13 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
                 }
             }
         }
-        double dupPost = YYTK::GetInstVar(self, "cards_dup").AsDouble(-1.0);
-        RValue arrMax  = YYTK::GetInstVar(self, "type_card_max");
-        RValue arrTake = YYTK::GetInstVar(self, "type_card_take");
+        double dupPost = Gml::GetInstVar(self, "cards_dup").AsDouble(-1.0);
+        RValue arrMax  = Gml::GetInstVar(self, "type_card_max");
+        RValue arrTake = Gml::GetInstVar(self, "type_card_take");
         bool hasMax  = ((arrMax.Kind  & 0x0FFFFFF) == VALUE_ARRAY);
         bool hasTake = ((arrTake.Kind & 0x0FFFFFF) == VALUE_ARRAY);
-        double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
-        int deckSz = DsListExists(deckList) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0) : 0;
+        double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
+        int deckSz = DsListExists(deckList) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0) : 0;
 
         for (const auto& def : g_CustomCards) {
             if (!def.isPairedSecondary) continue;
@@ -423,9 +423,9 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
             }
             if (!origSkipped) {
                 if (hasMax && def.cardType >= 0) {
-                    int curMax = YYTK::CallBuiltin("array_get", {arrMax, RValue::FromDouble(static_cast<double>(def.cardType))}).AsInt(0);
+                    int curMax = Gml::CallBuiltin("array_get", {arrMax, RValue::FromDouble(static_cast<double>(def.cardType))}).AsInt(0);
                     if (curMax > 0) {
-                        YYTK::CallBuiltin("array_set", {
+                        Gml::CallBuiltin("array_set", {
                             arrMax,
                             RValue::FromDouble(static_cast<double>(def.cardType)),
                             RValue::FromDouble(static_cast<double>(curMax - 1))
@@ -433,15 +433,15 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
                     }
                 }
                 if (def.id < deckSz) {
-                    double inDeckVal = YYTK::CallBuiltin("ds_list_find_value", {
+                    double inDeckVal = Gml::CallBuiltin("ds_list_find_value", {
                         RValue::FromDouble(deckList),
                         RValue::FromDouble(static_cast<double>(def.id))
                     }).AsDouble(0.0);
                     if (inDeckVal >= 0.5) {
                         if (hasTake && def.cardType >= 0) {
-                            int curTake = YYTK::CallBuiltin("array_get", {arrTake, RValue::FromDouble(static_cast<double>(def.cardType))}).AsInt(0);
+                            int curTake = Gml::CallBuiltin("array_get", {arrTake, RValue::FromDouble(static_cast<double>(def.cardType))}).AsInt(0);
                             if (curTake > 0) {
-                                YYTK::CallBuiltin("array_set", {
+                                Gml::CallBuiltin("array_set", {
                                     arrTake,
                                     RValue::FromDouble(static_cast<double>(def.cardType)),
                                     RValue::FromDouble(static_cast<double>(curTake - 1))
@@ -449,9 +449,9 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
                             }
                         }
                         if (def.cardType >= 0 && def.cardType != CARD_TYPE_GOLDEN) {
-                            int curSum = YYTK::GetInstVar(self, "deck_sum").AsInt(0);
+                            int curSum = Gml::GetInstVar(self, "deck_sum").AsInt(0);
                             if (curSum > 0) {
-                                YYTK::SetInstVar(self, "deck_sum", RValue::FromDouble(static_cast<double>(curSum - 1)));
+                                Gml::SetInstVar(self, "deck_sum", RValue::FromDouble(static_cast<double>(curSum - 1)));
                             }
                         }
                     }
@@ -459,18 +459,18 @@ RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, 
             }
         }
         if (hasTake) {
-            RValue arrMin = YYTK::GetInstVar(self, "type_card_min");
-            int curSum    = YYTK::GetInstVar(self, "deck_sum").AsInt(0);
-            int cardMax   = YYTK::GetInstVar(self, "card_max").AsInt(15);
+            RValue arrMin = Gml::GetInstVar(self, "type_card_min");
+            int curSum    = Gml::GetInstVar(self, "deck_sum").AsInt(0);
+            int cardMax   = Gml::GetInstVar(self, "card_max").AsInt(15);
             bool valid    = (curSum <= cardMax);
             if ((arrMin.Kind & 0x0FFFFFF) == VALUE_ARRAY) {
                 for (int t = 0; t < 4; ++t) {
-                    int takeVal = YYTK::CallBuiltin("array_get", {arrTake, RValue::FromDouble(static_cast<double>(t))}).AsInt(0);
-                    int minVal  = YYTK::CallBuiltin("array_get", {arrMin,  RValue::FromDouble(static_cast<double>(t))}).AsInt(0);
+                    int takeVal = Gml::CallBuiltin("array_get", {arrTake, RValue::FromDouble(static_cast<double>(t))}).AsInt(0);
+                    int minVal  = Gml::CallBuiltin("array_get", {arrMin,  RValue::FromDouble(static_cast<double>(t))}).AsInt(0);
                     if (takeVal < minVal) valid = false;
                 }
             }
-            YYTK::SetInstVar(self, "deck_valid", RValue::FromDouble(valid ? 1.0 : 0.0));
+            Gml::SetInstVar(self, "deck_valid", RValue::FromDouble(valid ? 1.0 : 0.0));
         }
     }
     return ret;
@@ -484,8 +484,8 @@ RValue* __cdecl HookSaveGame(CInstance* self, CInstance* other, RValue* result, 
     std::vector<double> strippedOpened;
     StripCustomIdsFromCardsOpened(&strippedOpened);
 
-    bool heroAlive = (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0);
-    CInstance* target = self ? self : YYTK::GlobalInst();
+    bool heroAlive = (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0);
+    CInstance* target = self ? self : Gml::GlobalInst();
     if (heroAlive && OrigItemRecount && target) {
         // Strip custom item-stat bonuses so save files stay strictly vanilla
         g_SuppressCustomItemStats = true;
@@ -544,11 +544,11 @@ RValue* __cdecl HookSndCrd(CInstance* self, CInstance* other, RValue* result, in
 // ---------------------------------------------------------------------------
 // CallbackCore Pre / Post Event Hooks
 // ---------------------------------------------------------------------------
-int CodePrePatch(void* rawEvent, void* rawCCAttr) {
+int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     auto* ccAttr = static_cast<CallbackCoreAttributes*>(rawCCAttr);
-    CCode* codeObj = GetEventCodeObj(rawEvent);
-    const char* name = GetCodeName(codeObj);
-    if (!name) return YYTK_OK;
+    CCode* codeObj = std::get<CCode*>(codeEvent->Arguments());
+    if (!codeObj || !codeObj->i_pName) return YYTK_INVALIDARG;
+    const char* name = codeObj->i_pName;
 
     if (!g_MainInitAttempted) {
         bool isInitTrigger =
@@ -569,7 +569,7 @@ int CodePrePatch(void* rawEvent, void* rawCCAttr) {
             bool yytkReady = IsYYToolkitInitComplete();
             bool timedOut  = (static_cast<DWORD>(now - s_FirstInitTickMs) >= 2500u);
             if (yytkReady || timedOut || isUrgentRoom) {
-                YYTK::Log(CLR_AQUA,
+                Gml::Log(CLR_AQUA,
                           "Proceeding with InitOnMainThread after %d deferred tick(s) (%s).",
                           s_DeferredFrames,
                           yytkReady ? "YYToolkit WndProc ready" : (isUrgentRoom ? "urgent room" : "timeout fallback"));
@@ -584,7 +584,7 @@ int CodePrePatch(void* rawEvent, void* rawCCAttr) {
         }
     }
 
-    CInstance* selfInst = GetEventSelfInst(rawEvent);
+    CInstance* selfInst = std::get<0>(codeEvent->Arguments());
 
     if (strcmp(name, "gml_Object_o_camp_deck_menu_Other_10") == 0) {
         EnsureCampListCoversCustomCards();
@@ -592,69 +592,69 @@ int CodePrePatch(void* rawEvent, void* rawCCAttr) {
         EnsureCustomCardsInCardsOpened();
     } else if (strcmp(name, "gml_Object_o_deck_card_Draw_0") == 0) {
         if (g_DeckMenuActive && g_DeckLayoutReady && selfInst) {
-            double cardDouble = YYTK::GetInstVar(selfInst, "card_double").AsDouble(0.0);
-            double dblShift   = YYTK::GetInstVar(selfInst, "double_shift").AsDouble(0.0);
-            double cx         = YYTK::GetInstVar(selfInst, "x").AsDouble(0.0);
+            double cardDouble = Gml::GetInstVar(selfInst, "card_double").AsDouble(0.0);
+            double dblShift   = Gml::GetInstVar(selfInst, "double_shift").AsDouble(0.0);
+            double cx         = Gml::GetInstVar(selfInst, "x").AsDouble(0.0);
             // Flip paired hover slide to the left when the card sits against the right edge of the scroll viewport
             if (cardDouble >= 0.5 && dblShift > 0.01 && (cx + 41.0 + 32.0 > DECK_VP_X2)) {
                 g_FlippedDoubleShiftInst = selfInst;
                 g_SavedDoubleShift = dblShift;
-                YYTK::SetInstVar(selfInst, "double_shift", RValue::FromDouble(-dblShift));
+                Gml::SetInstVar(selfInst, "double_shift", RValue::FromDouble(-dblShift));
             }
         }
         if (g_DeckMenuActive && g_DeckLayoutReady && EnsureDeckScrollSurface()) {
-            YYTK::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
+            Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
             g_DeckCardTargetPushed = true;
         }
     } else if (strcmp(name, "gml_Object_o_deck_card_Mouse_4") == 0) {
         if (g_DeckMenuActive && g_DeckLayoutReady) {
-            double mx = YYTK::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-            double my = YYTK::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+            double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+            double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
             bool inBadge = PointInRect(mx, my, DECK_BADGE_X, DECK_BADGE_Y + 8.0, DECK_BADGE_X + DECK_BADGE_W, DECK_BADGE_Y + DECK_BADGE_H) ||
                            PointInRect(mx, my, DECK_BADGE_X + 24.0, DECK_BADGE_Y, DECK_BADGE_X + 51.0, DECK_BADGE_Y + DECK_BADGE_H);
             if (g_DeckVScrollDragging || inBadge || !PointInRect(mx, my, DECK_VP_X1, DECK_VP_Y1, DeckViewportRight(), DECK_VP_Y2)) {
-                if (ccAttr) ccAttr->call = CC_CALL_CANCELLED;
+                if (ccAttr) ccAttr->call = CANCELLED;
                 return YYTK_OK;
             }
         }
     } else if (strcmp(name, "gml_Object_o_card_place_Alarm_0") == 0) {
-        int handCid = YYTK::GetGlobalVar("card_in_hand").AsInt(-1);
+        int handCid = Gml::GetGlobalVar("card_in_hand").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(handCid)) {
             g_SwappedHandOrigId = def->id;
             g_SwappedHandTmpId  = def->swapPlaceId;
-            YYTK::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(def->swapPlaceId)));
+            Gml::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(def->swapPlaceId)));
             g_SwappedHandCard = true;
         }
     } else if (strcmp(name, "gml_Object_o_tile_remember_Step_0") == 0) {
         EnsureStatBuildCardListCoversCustomCards();
     } else if (strcmp(name, "gml_Object_o_tile_remember_Draw_0") == 0 && selfInst) {
-        int selfIdInt = ::GetInstanceId(selfInst);
+        int selfIdInt = Gml::InstanceId(selfInst);
         if (g_CheckedTileRemembers.find(selfIdInt) == g_CheckedTileRemembers.end()) {
             double selfId = static_cast<double>(selfIdInt);
-            double parentId = YYTK::GetInstVar(selfInst, "parent_id").AsDouble(-1.0);
+            double parentId = Gml::GetInstVar(selfInst, "parent_id").AsDouble(-1.0);
             int resolvedCid = -1;
             if (parentId > 0.0 &&
-                YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(parentId)}).AsDouble() > 0.5) {
-                resolvedCid = YYTK::GetInstVar(parentId, "road_index").AsInt(-1);
+                Gml::CallBuiltin("instance_exists", {RValue::FromDouble(parentId)}).AsDouble() > 0.5) {
+                resolvedCid = Gml::GetInstVar(parentId, "road_index").AsInt(-1);
             }
             if (!FindCustomCard(resolvedCid)) {
-                resolvedCid = YYTK::GetInstVar(selfInst, "parent_roadin").AsInt(-1);
+                resolvedCid = Gml::GetInstVar(selfInst, "parent_roadin").AsInt(-1);
             }
             if (!FindCustomCard(resolvedCid)) {
-                double rx = YYTK::GetInstVar(selfInst, "x").AsDouble(-9999.0);
-                double ry = YYTK::GetInstVar(selfInst, "y").AsDouble(-9999.0);
+                double rx = Gml::GetInstVar(selfInst, "x").AsDouble(-9999.0);
+                double ry = Gml::GetInstVar(selfInst, "y").AsDouble(-9999.0);
                 for (int objId : {OBJ_O_NOT_ROAD, OBJ_O_ROAD}) {
-                    int cnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(objId))}).AsInt(0);
+                    int cnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(objId))}).AsInt(0);
                     for (int i = 0; i < cnt; ++i) {
-                        double tid = YYTK::CallBuiltin("instance_find", {
+                        double tid = Gml::CallBuiltin("instance_find", {
                             RValue::FromDouble(static_cast<double>(objId)),
                             RValue::FromDouble(static_cast<double>(i))
                         }).AsDouble(-1.0);
                         if (tid <= 0.0) continue;
-                        double tx = YYTK::GetInstVar(tid, "x").AsDouble(0.0);
-                        double ty = YYTK::GetInstVar(tid, "y").AsDouble(0.0);
+                        double tx = Gml::GetInstVar(tid, "x").AsDouble(0.0);
+                        double ty = Gml::GetInstVar(tid, "y").AsDouble(0.0);
                         if (fabs(tx - rx) < 2.0 && fabs(ty - ry) < 2.0) {
-                            int tridx = YYTK::GetInstVar(tid, "road_index").AsInt(-1);
+                            int tridx = Gml::GetInstVar(tid, "road_index").AsInt(-1);
                             if (FindCustomCard(tridx)) {
                                 resolvedCid = tridx;
                                 break;
@@ -666,55 +666,55 @@ int CodePrePatch(void* rawEvent, void* rawCCAttr) {
             }
             if (const CustomCardDef* def = FindCustomCard(resolvedCid)) {
                 FixTileRememberInstance(selfId, *def);
-                int imgAfter = YYTK::GetInstVar(selfId, "img").AsInt(-1);
-                YYTK::Log(CLR_AQUA, "Fixed o_tile_remember id=%d for %s in Draw_0 (img=%d).",
+                int imgAfter = Gml::GetInstVar(selfId, "img").AsInt(-1);
+                Gml::Log(CLR_AQUA, "Fixed o_tile_remember id=%d for %s in Draw_0 (img=%d).",
                           selfIdInt, def->name.c_str(), imgAfter);
             }
             g_CheckedTileRemembers.insert(selfIdInt);
         }
     } else if (strcmp(name, "gml_Object_o_card_Mouse_56") == 0 && selfInst) {
         EnsureStatBuildCardListCoversCustomCards();
-        int cid = YYTK::GetInstVar(selfInst, "card_index").AsInt(-1);
+        int cid = Gml::GetInstVar(selfInst, "card_index").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(cid)) {
             g_PreSwapTiles.clear();
-            int nTiles = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(def->placeObjId))}).AsInt(0);
+            int nTiles = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(def->placeObjId))}).AsInt(0);
             for (int i = 0; i < nTiles; ++i) {
-                double tid = YYTK::CallBuiltin("instance_find", {
+                double tid = Gml::CallBuiltin("instance_find", {
                     RValue::FromDouble(static_cast<double>(def->placeObjId)),
                     RValue::FromDouble(static_cast<double>(i))
                 }).AsDouble(-1.0);
-                if (tid > 0.0 && YYTK::GetInstVar(tid, "road_index").AsInt(-1) == def->swapPlaceId) {
+                if (tid > 0.0 && Gml::GetInstVar(tid, "road_index").AsInt(-1) == def->swapPlaceId) {
                     g_PreSwapTiles.insert(static_cast<int>(tid));
                 }
             }
             g_SwappedDef = def;
             g_MouseCardInst = selfInst;
-            YYTK::SetInstVar(selfInst, "card_index", RValue::FromDouble(static_cast<double>(def->swapPlaceId)));
+            Gml::SetInstVar(selfInst, "card_index", RValue::FromDouble(static_cast<double>(def->swapPlaceId)));
             g_SwappedMouseCard = true;
         }
     }
     return YYTK_OK;
 }
 
-int CodePostPatch(void* rawEvent, void* rawCCAttr) {
+int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     auto* ccAttr = static_cast<CallbackCoreAttributes*>(rawCCAttr);
-    if (ccAttr && ccAttr->call == CC_CALL_CANCELLED) {
+    if (ccAttr && ccAttr->call == CANCELLED) {
         return YYTK_OK;
     }
     if (!g_MainInitAttempted) {
         return YYTK_OK;
     }
 
-    CCode* codeObj = GetEventCodeObj(rawEvent);
-    const char* name = GetCodeName(codeObj);
-    if (!name) return YYTK_OK;
+    CCode* codeObj = std::get<CCode*>(codeEvent->Arguments());
+    if (!codeObj || !codeObj->i_pName) return YYTK_INVALIDARG;
+    const char* name = codeObj->i_pName;
 
-    CInstance* selfInst = GetEventSelfInst(rawEvent);
+    CInstance* selfInst = std::get<0>(codeEvent->Arguments());
 
     if (g_SwappedHandCard && strcmp(name, "gml_Object_o_card_place_Alarm_0") == 0) {
         g_SwappedHandCard = false;
-        if (YYTK::GetGlobalVar("card_in_hand").AsInt(-1) == g_SwappedHandTmpId) {
-            YYTK::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(g_SwappedHandOrigId)));
+        if (Gml::GetGlobalVar("card_in_hand").AsInt(-1) == g_SwappedHandTmpId) {
+            Gml::SetGlobalVar("card_in_hand", RValue::FromDouble(static_cast<double>(g_SwappedHandOrigId)));
         }
         g_SwappedHandOrigId = -1;
         g_SwappedHandTmpId  = -1;
@@ -725,16 +725,16 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
         double placedTid = -1.0;
 
         if (def) {
-            int nTiles = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(def->placeObjId))}).AsInt(0);
+            int nTiles = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(def->placeObjId))}).AsInt(0);
             for (int i = 0; i < nTiles; ++i) {
-                double tid = YYTK::CallBuiltin("instance_find", {
+                double tid = Gml::CallBuiltin("instance_find", {
                     RValue::FromDouble(static_cast<double>(def->placeObjId)),
                     RValue::FromDouble(static_cast<double>(i))
                 }).AsDouble(-1.0);
                 if (tid <= 0.0) continue;
                 int intTid = static_cast<int>(tid);
-                int curRidx = YYTK::GetInstVar(tid, "road_index").AsInt(-1);
-                int curTrns = YYTK::GetInstVar(tid, "transform").AsInt(-1);
+                int curRidx = Gml::GetInstVar(tid, "road_index").AsInt(-1);
+                int curTrns = Gml::GetInstVar(tid, "transform").AsInt(-1);
                 if (g_PreSwapTiles.find(intTid) == g_PreSwapTiles.end() &&
                     (curRidx == def->swapPlaceId || curTrns == def->swapPlaceId)) {
                     ApplyCustomTileVars(tid, *def);
@@ -744,15 +744,15 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
 
                     // Sync titles_ind and titles_trans last entries if they recorded swapPlaceId
                     for (const char* listVar : {"titles_ind", "titles_trans"}) {
-                        double listId = YYTK::GetGlobalVar(listVar).AsDouble(-1.0);
+                        double listId = Gml::GetGlobalVar(listVar).AsDouble(-1.0);
                         if (!DsListExists(listId)) continue;
-                        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+                        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
                         if (sz > 0) {
-                            int lastVal = YYTK::CallBuiltin("ds_list_find_value", {
+                            int lastVal = Gml::CallBuiltin("ds_list_find_value", {
                                 RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(sz - 1))
                             }).AsInt(-1);
                             if (lastVal == def->swapPlaceId) {
-                                YYTK::CallBuiltin("ds_list_replace", {
+                                Gml::CallBuiltin("ds_list_replace", {
                                     RValue::FromDouble(listId),
                                     RValue::FromDouble(static_cast<double>(sz - 1)),
                                     RValue::FromDouble(static_cast<double>(def->id))
@@ -762,32 +762,32 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                     }
 
                     // Also update any spawn animation o_tile_remember created during placement
-                    double tx = YYTK::GetInstVar(tid, "x").AsDouble(-9999.0);
-                    double ty = YYTK::GetInstVar(tid, "y").AsDouble(-9999.0);
-                    int nRem = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_TILE_REMEMBER))}).AsInt(0);
+                    double tx = Gml::GetInstVar(tid, "x").AsDouble(-9999.0);
+                    double ty = Gml::GetInstVar(tid, "y").AsDouble(-9999.0);
+                    int nRem = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_TILE_REMEMBER))}).AsInt(0);
                     for (int ri = 0; ri < nRem; ++ri) {
-                        double remId = YYTK::CallBuiltin("instance_find", {
+                        double remId = Gml::CallBuiltin("instance_find", {
                             RValue::FromDouble(static_cast<double>(OBJ_O_TILE_REMEMBER)),
                             RValue::FromDouble(static_cast<double>(ri))
                         }).AsDouble(-1.0);
                         if (remId <= 0.0) continue;
-                        int parentId = YYTK::GetInstVar(remId, "parent_id").AsInt(-1);
-                        int parentRoadIn = YYTK::GetInstVar(remId, "parent_roadin").AsInt(-1);
-                        double remX = YYTK::GetInstVar(remId, "x").AsDouble(0.0);
-                        double remY = YYTK::GetInstVar(remId, "y").AsDouble(0.0);
+                        int parentId = Gml::GetInstVar(remId, "parent_id").AsInt(-1);
+                        int parentRoadIn = Gml::GetInstVar(remId, "parent_roadin").AsInt(-1);
+                        double remX = Gml::GetInstVar(remId, "x").AsDouble(0.0);
+                        double remY = Gml::GetInstVar(remId, "y").AsDouble(0.0);
                         if (parentId == intTid ||
                             (fabs(remX - tx) < 2.0 && fabs(remY - ty) < 2.0) ||
                             (parentId <= 0 && parentRoadIn == def->swapPlaceId)) {
                             FixTileRememberInstance(remId, *def);
-                            int imgAfter = YYTK::GetInstVar(remId, "img").AsInt(-1);
-                            YYTK::Log(CLR_AQUA, "Fixed o_tile_remember id=%d for %s (img=%d).",
+                            int imgAfter = Gml::GetInstVar(remId, "img").AsInt(-1);
+                            Gml::Log(CLR_AQUA, "Fixed o_tile_remember id=%d for %s (img=%d).",
                                       static_cast<int>(remId), def->name.c_str(), imgAfter);
                         }
                     }
 
                     placedNow = true;
                     placedTid = tid;
-                    YYTK::Log(CLR_AQUA, "Placed %s on tile id=%d.", def->name.c_str(), intTid);
+                    Gml::Log(CLR_AQUA, "Placed %s on tile id=%d.", def->name.c_str(), intTid);
                     break;
                 }
             }
@@ -803,9 +803,9 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                     EnsureEmptyNotRoadGridVals(allTiles);
                     int placedInt = static_cast<int>(placedTid);
                     int px = 0, py = 0;
-                    double pwx = YYTK::GetInstVar(placedTid, "x").AsDouble(0.0);
-                    double pwy = YYTK::GetInstVar(placedTid, "y").AsDouble(0.0);
-                    double pwd = YYTK::GetInstVar(placedTid, "depth").AsDouble(0.0);
+                    double pwx = Gml::GetInstVar(placedTid, "x").AsDouble(0.0);
+                    double pwy = Gml::GetInstVar(placedTid, "y").AsDouble(0.0);
+                    double pwd = Gml::GetInstVar(placedTid, "depth").AsDouble(0.0);
                     for (const auto& t : allTiles) {
                         if (static_cast<int>(t.tid) == placedInt) {
                             px = t.gx;
@@ -816,7 +816,7 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                     GridCellValues cellVals = ReadAllGridsAt(px, py);
                     if (cellVals.valid) {
                         g_OccupiedNotRoadGridVals = cellVals;
-                        YYTK::Log(CLR_AQUA, "OccupiedGridVals at (%d,%d): map=%.0f road=%.0f img=%.0f rem=%.0f",
+                        Gml::Log(CLR_AQUA, "OccupiedGridVals at (%d,%d): map=%.0f road=%.0f img=%.0f rem=%.0f",
                                   px, py, cellVals.mapGridVal, cellVals.roadGridVal, cellVals.roadImgGridVal, cellVals.rememberGridVal);
                     }
                     ActiveWanderer aw{};
@@ -836,7 +836,7 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                     aw.under.gridVals.rememberGridVal = 0.0;
                     g_WandererSavedUnder[placedInt] = std::move(aw);
                     SaveWandererStateToDisk();
-                    YYTK::Log(CLR_AQUA, "Registered Wandering Tile id=%d (%s) at grid (%d,%d).", placedInt, def->name.c_str(), px, py);
+                    Gml::Log(CLR_AQUA, "Registered Wandering Tile id=%d (%s) at grid (%d,%d).", placedInt, def->name.c_str(), px, py);
                 }
                 bool formedMega = (def->clusterResultId >= 0) && CheckAndFormMegaFeatures(selfInst);
                 if (!formedMega) {
@@ -844,9 +844,9 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                 }
             }
             if (!placedNow && g_MouseCardInst) {
-                int selfId = ::GetInstanceId(g_MouseCardInst);
-                if (selfId > 0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(static_cast<double>(selfId))}).AsDouble() > 0.5) {
-                    YYTK::SetInstVar(g_MouseCardInst, "card_index", RValue::FromDouble(static_cast<double>(def->id)));
+                int selfId = Gml::InstanceId(g_MouseCardInst);
+                if (selfId > 0 && Gml::CallBuiltin("instance_exists", {RValue::FromDouble(static_cast<double>(selfId))}).AsDouble() > 0.5) {
+                    Gml::SetInstVar(g_MouseCardInst, "card_index", RValue::FromDouble(static_cast<double>(def->id)));
                 }
             }
         }
@@ -862,25 +862,25 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
             ReconcileOblivionedWanderers(selfInst);
         }
     } else if (strcmp(name, "gml_Object_o_road_Alarm_3") == 0 && selfInst) {
-        int ridx = YYTK::GetInstVar(selfInst, "road_index").AsInt(-1);
+        int ridx = Gml::GetInstVar(selfInst, "road_index").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(ridx)) {
-            int selfId = ::GetInstanceId(selfInst);
-            int nRem = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_TILE_REMEMBER))}).AsInt(0);
+            int selfId = Gml::InstanceId(selfInst);
+            int nRem = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_TILE_REMEMBER))}).AsInt(0);
             for (int ri = 0; ri < nRem; ++ri) {
-                double remId = YYTK::CallBuiltin("instance_find", {
+                double remId = Gml::CallBuiltin("instance_find", {
                     RValue::FromDouble(static_cast<double>(OBJ_O_TILE_REMEMBER)),
                     RValue::FromDouble(static_cast<double>(ri))
                 }).AsDouble(-1.0);
                 if (remId <= 0.0) continue;
-                if (YYTK::GetInstVar(remId, "parent_id").AsInt(-1) == selfId) {
+                if (Gml::GetInstVar(remId, "parent_id").AsInt(-1) == selfId) {
                     FixTileRememberInstance(remId, *def);
                 }
             }
         }
     } else if (strcmp(name, "gml_Object_o_road_Alarm_2") == 0 && selfInst) {
-        int ridx = YYTK::GetInstVar(selfInst, "road_index").AsInt(-1);
+        int ridx = Gml::GetInstVar(selfInst, "road_index").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(ridx)) {
-            int selfId = ::GetInstanceId(selfInst);
+            int selfId = Gml::InstanceId(selfInst);
             ApplyCustomTileVars(static_cast<double>(selfId), *def);
             if (def->clusterResultId >= 0) {
                 CheckAndFormMegaFeatures(selfInst);
@@ -897,23 +897,23 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
             }
         }
     } else if (strcmp(name, "gml_Object_o_road_Draw_0") == 0 && selfInst) {
-        int selfId = ::GetInstanceId(selfInst);
+        int selfId = Gml::InstanceId(selfInst);
         auto megaIt = g_MegaTileCardId.find(selfId);
         if (megaIt != g_MegaTileCardId.end()) {
             int expectedId = megaIt->second;
             const CustomCardDef* def = FindCustomCard(expectedId);
             if (!def || !def->HasMegaSprites() ||
-                YYTK::GetInstVar(selfInst, "road_index").AsInt(-1) != expectedId) {
+                Gml::GetInstVar(selfInst, "road_index").AsInt(-1) != expectedId) {
                 g_MegaTileCardId.erase(megaIt);
                 g_MegaFlashAlpha.erase(selfId);
             } else {
-                int slice = YYTK::GetInstVar(selfInst, "state").AsInt(0);
+                int slice = Gml::GetInstVar(selfInst, "state").AsInt(0);
                 if (slice < 0) slice = 0;
                 if (slice > 8) slice = 8;
-                double tx = YYTK::GetInstVar(selfInst, "x").AsDouble(0.0);
-                double ty = YYTK::GetInstVar(selfInst, "y").AsDouble(0.0);
+                double tx = Gml::GetInstVar(selfInst, "x").AsDouble(0.0);
+                double ty = Gml::GetInstVar(selfInst, "y").AsDouble(0.0);
 
-                YYTK::CallBuiltin("draw_sprite_ext", {
+                Gml::CallBuiltin("draw_sprite_ext", {
                     RValue::FromDouble(static_cast<double>(def->megaNormalSpr)),
                     RValue::FromDouble(static_cast<double>(slice)),
                     RValue::FromDouble(tx),
@@ -929,7 +929,7 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                 if (flashIt != g_MegaFlashAlpha.end()) {
                     double alpha = flashIt->second;
                     if (alpha > 0.01 && def->megaBuildSpr >= 0) {
-                        YYTK::CallBuiltin("draw_sprite_ext", {
+                        Gml::CallBuiltin("draw_sprite_ext", {
                             RValue::FromDouble(static_cast<double>(def->megaBuildSpr)),
                             RValue::FromDouble(static_cast<double>(slice)),
                             RValue::FromDouble(tx),
@@ -948,10 +948,10 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                 }
 
                 if (def->megaGlowSpr >= 0) {
-                    double mx = YYTK::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-                    double my = YYTK::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+                    double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+                    double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
                     if (PointInRect(mx, my, tx, ty, tx + 24.0, ty + 24.0)) {
-                        YYTK::CallBuiltin("draw_sprite_ext", {
+                        Gml::CallBuiltin("draw_sprite_ext", {
                             RValue::FromDouble(static_cast<double>(def->megaGlowSpr)),
                             RValue::FromDouble(static_cast<double>(slice)),
                             RValue::FromDouble(tx),
@@ -969,10 +969,10 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
         if (!g_TileFlashAlpha.empty()) {
             auto tfIt = g_TileFlashAlpha.find(selfId);
             if (tfIt != g_TileFlashAlpha.end()) {
-                double tx = YYTK::GetInstVar(selfInst, "x").AsDouble(0.0);
-                double ty = YYTK::GetInstVar(selfInst, "y").AsDouble(0.0);
+                double tx = Gml::GetInstVar(selfInst, "x").AsDouble(0.0);
+                double ty = Gml::GetInstVar(selfInst, "y").AsDouble(0.0);
                 if (tfIt->second.spr >= 0 && tfIt->second.alpha > 0.01) {
-                    YYTK::CallBuiltin("draw_sprite_ext", {
+                    Gml::CallBuiltin("draw_sprite_ext", {
                         RValue::FromDouble(static_cast<double>(tfIt->second.spr)),
                         RValue::FromDouble(static_cast<double>(tfIt->second.subimg)),
                         RValue::FromDouble(tx),
@@ -993,25 +993,25 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
     } else if (strcmp(name, "gml_Object_o_fight_window_Draw_0") == 0 && selfInst) {
         DrawCustomBattleBackdrop(selfInst);
     } else if (strcmp(name, "gml_Object_o_hero_Step_0") == 0 && selfInst) {
-        double roadList = YYTK::GetGlobalVar("road_list").AsDouble(-1.0);
+        double roadList = Gml::GetGlobalVar("road_list").AsDouble(-1.0);
         if (!DsListExists(roadList)) {
             g_LastHeroRoadActive = -1;
         } else {
-            int curRoadActive = YYTK::GetGlobalVar("road_active").AsInt(-1);
+            int curRoadActive = Gml::GetGlobalVar("road_active").AsInt(-1);
             if (curRoadActive >= 0 && curRoadActive != g_LastHeroRoadActive) {
                 bool wasValid = (g_LastHeroRoadActive >= 0);
                 g_LastHeroRoadActive = curRoadActive;
                 if (wasValid) {
-                    double tileId = YYTK::CallBuiltin("ds_list_find_value", {
+                    double tileId = Gml::CallBuiltin("ds_list_find_value", {
                         RValue::FromDouble(roadList), RValue::FromDouble(static_cast<double>(curRoadActive))
                     }).AsDouble(-1.0);
                     if (tileId > 0.0 &&
-                        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(tileId)}).AsDouble() > 0.5) {
-                        int tileRidx = YYTK::GetInstVar(tileId, "road_index").AsInt(-1);
+                        Gml::CallBuiltin("instance_exists", {RValue::FromDouble(tileId)}).AsDouble() > 0.5) {
+                        int tileRidx = Gml::GetInstVar(tileId, "road_index").AsInt(-1);
                         if (const CustomCardDef* def = FindCustomCard(tileRidx)) {
                             if (def->effPassHeal > 0.0) {
                                 TriggerQuickHeal(selfInst, def->effPassHeal);
-                                YYTK::Log(CLR_AQUA, "%s pass-through heal: +%.0f HP.", def->name.c_str(), def->effPassHeal);
+                                Gml::Log(CLR_AQUA, "%s pass-through heal: +%.0f HP.", def->name.c_str(), def->effPassHeal);
                             }
                         }
                     }
@@ -1019,21 +1019,21 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
             }
         }
     } else if (strcmp(name, "gml_Object_o_enemy_Alarm_0") == 0 && selfInst) {
-        int eid = YYTK::GetInstVar(selfInst, "enemy_index").AsInt(-1);
+        int eid = Gml::GetInstVar(selfInst, "enemy_index").AsInt(-1);
         if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
             if (def->mapIconSpr >= 0) {
-                YYTK::SetInstVar(selfInst, "sprite_index", RValue::FromDouble(static_cast<double>(def->mapIconSpr)));
+                Gml::SetInstVar(selfInst, "sprite_index", RValue::FromDouble(static_cast<double>(def->mapIconSpr)));
             }
-            double selfId = static_cast<double>(::GetInstanceId(selfInst));
-            double ttId = YYTK::GetInstVar(selfInst, "target_tile").AsDouble(-1.0);
-            if (ttId > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(ttId)}).AsDouble() > 0.5) {
-                double eList = YYTK::GetInstVar(ttId, "enemy_list").AsDouble(-1.0);
+            double selfId = static_cast<double>(Gml::InstanceId(selfInst));
+            double ttId = Gml::GetInstVar(selfInst, "target_tile").AsDouble(-1.0);
+            if (ttId > 0.0 && Gml::CallBuiltin("instance_exists", {RValue::FromDouble(ttId)}).AsDouble() > 0.5) {
+                double eList = Gml::GetInstVar(ttId, "enemy_list").AsDouble(-1.0);
                 if (DsListExists(eList)) {
                     // Ensure selfId appears exactly once in target_tile.enemy_list
                     int firstIdx = -1;
-                    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
+                    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
                     for (int i = sz - 1; i >= 0; --i) {
-                        double val = YYTK::CallBuiltin("ds_list_find_value", {
+                        double val = Gml::CallBuiltin("ds_list_find_value", {
                             RValue::FromDouble(eList),
                             RValue::FromDouble(static_cast<double>(i))
                         }).AsDouble(-1.0);
@@ -1041,7 +1041,7 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                             if (firstIdx < 0) {
                                 firstIdx = i;
                             } else {
-                                YYTK::CallBuiltin("ds_list_delete", {
+                                Gml::CallBuiltin("ds_list_delete", {
                                     RValue::FromDouble(eList),
                                     RValue::FromDouble(static_cast<double>(i))
                                 });
@@ -1049,41 +1049,41 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
                         }
                     }
                     if (firstIdx < 0) {
-                        YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(eList), RValue::FromDouble(selfId)});
+                        Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(eList), RValue::FromDouble(selfId)});
                     }
-                    int finalIdx = YYTK::CallBuiltin("ds_list_find_index", {
+                    int finalIdx = Gml::CallBuiltin("ds_list_find_index", {
                         RValue::FromDouble(eList),
                         RValue::FromDouble(selfId)
                     }).AsInt(0);
                     if (finalIdx >= 0) {
-                        YYTK::SetInstVar(selfInst, "target_num", RValue::FromDouble(static_cast<double>(finalIdx)));
+                        Gml::SetInstVar(selfInst, "target_num", RValue::FromDouble(static_cast<double>(finalIdx)));
                     }
                 }
             }
         }
     } else if (strcmp(name, "gml_Object_o_road_Alarm_1") == 0 && selfInst) {
-        int selfRidx = YYTK::GetInstVar(selfInst, "road_index").AsInt(-1);
+        int selfRidx = Gml::GetInstVar(selfInst, "road_index").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(selfRidx)) {
             if (def->effDailyAdjHeal > 0.0 && !def->effDailyAdjNeighborIds.empty()) {
-                double sx = YYTK::GetInstVar(selfInst, "x").AsDouble(0.0);
-                double sy = YYTK::GetInstVar(selfInst, "y").AsDouble(0.0);
-                int selfId = ::GetInstanceId(selfInst);
-                int cnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_NOT_ROAD))}).AsInt(0);
+                double sx = Gml::GetInstVar(selfInst, "x").AsDouble(0.0);
+                double sy = Gml::GetInstVar(selfInst, "y").AsDouble(0.0);
+                int selfId = Gml::InstanceId(selfInst);
+                int cnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_NOT_ROAD))}).AsInt(0);
                 bool healed = false;
                 for (int i = 0; i < cnt && !healed; ++i) {
-                    double tid = YYTK::CallBuiltin("instance_find", {
+                    double tid = Gml::CallBuiltin("instance_find", {
                         RValue::FromDouble(static_cast<double>(OBJ_O_NOT_ROAD)),
                         RValue::FromDouble(static_cast<double>(i))
                     }).AsDouble(-1.0);
                     if (tid <= 0.0) continue;
-                    double dx = fabs(YYTK::GetInstVar(tid, "x").AsDouble(0.0) - sx);
-                    double dy = fabs(YYTK::GetInstVar(tid, "y").AsDouble(0.0) - sy);
+                    double dx = fabs(Gml::GetInstVar(tid, "x").AsDouble(0.0) - sx);
+                    double dy = fabs(Gml::GetInstVar(tid, "y").AsDouble(0.0) - sy);
                     if ((dx > 20.0 && dx < 30.0 && dy < 5.0) || (dy > 20.0 && dy < 30.0 && dx < 5.0)) {
-                        int nridx = YYTK::GetInstVar(tid, "road_index").AsInt(-1);
+                        int nridx = Gml::GetInstVar(tid, "road_index").AsInt(-1);
                         for (int targetId : def->effDailyAdjNeighborIds) {
                             if (nridx == targetId) {
                                 TriggerQuickHeal(selfInst, def->effDailyAdjHeal);
-                                YYTK::Log(CLR_AQUA, "%s daily adjacency heal: +%.0f HP (tile %d).",
+                                Gml::Log(CLR_AQUA, "%s daily adjacency heal: +%.0f HP (tile %d).",
                                           def->name.c_str(), def->effDailyAdjHeal, selfId);
                                 healed = true;
                                 break;
@@ -1111,12 +1111,12 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
         BeginDeckScrollSurfaceFrame(selfInst);
     } else if (strcmp(name, "gml_Object_o_deck_card_Draw_0") == 0) {
         if (g_FlippedDoubleShiftInst && g_FlippedDoubleShiftInst == selfInst) {
-            YYTK::SetInstVar(selfInst, "double_shift", RValue::FromDouble(g_SavedDoubleShift));
+            Gml::SetInstVar(selfInst, "double_shift", RValue::FromDouble(g_SavedDoubleShift));
             g_FlippedDoubleShiftInst = nullptr;
             g_SavedDoubleShift = 0.0;
         }
         if (g_DeckCardTargetPushed) {
-            YYTK::CallBuiltin("surface_reset_target", {});
+            Gml::CallBuiltin("surface_reset_target", {});
             g_DeckCardTargetPushed = false;
             ++g_DeckCardsDrawnThisFrame;
             if (!g_DeckSurfaceBlittedThisFrame && g_DeckCardsDrawnThisFrame >= g_DeckVisibleCardCount) {
@@ -1131,19 +1131,19 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
         }
     } else if (strcmp(name, "gml_Object_o_deck_card_Step_0") == 0 && selfInst) {
         if (g_DeckMenuActive && g_DeckLayoutReady) {
-            double cardDouble = YYTK::GetInstVar(selfInst, "card_double").AsDouble(0.0);
+            double cardDouble = Gml::GetInstVar(selfInst, "card_double").AsDouble(0.0);
             if (cardDouble >= 0.5) {
-                double dblShift = YYTK::GetInstVar(selfInst, "double_shift").AsDouble(0.0);
-                int instId = ::GetInstanceId(selfInst);
+                double dblShift = Gml::GetInstVar(selfInst, "double_shift").AsDouble(0.0);
+                int instId = Gml::InstanceId(selfInst);
                 if (dblShift > 0.01) {
                     if (g_PairedCardBaseDepth.find(instId) == g_PairedCardBaseDepth.end()) {
-                        g_PairedCardBaseDepth[instId] = YYTK::GetInstVar(selfInst, "depth").AsDouble(-100.0);
+                        g_PairedCardBaseDepth[instId] = Gml::GetInstVar(selfInst, "depth").AsDouble(-100.0);
                     }
-                    YYTK::SetInstVar(selfInst, "depth", RValue::FromDouble(g_PairedCardBaseDepth[instId] - 20.0));
+                    Gml::SetInstVar(selfInst, "depth", RValue::FromDouble(g_PairedCardBaseDepth[instId] - 20.0));
                 } else {
                     auto it = g_PairedCardBaseDepth.find(instId);
                     if (it != g_PairedCardBaseDepth.end()) {
-                        YYTK::SetInstVar(selfInst, "depth", RValue::FromDouble(it->second));
+                        Gml::SetInstVar(selfInst, "depth", RValue::FromDouble(it->second));
                         g_PairedCardBaseDepth.erase(it);
                     }
                 }
@@ -1155,36 +1155,36 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
         g_PairedCardBaseDepth.clear();
         ResetDeckVerticalScrollState();
     } else if (strcmp(name, "gml_Object_o_deck_card_Alarm_0") == 0 && selfInst) {
-        int cid = YYTK::GetInstVar(selfInst, "card_index").AsInt(-1);
+        int cid = Gml::GetInstVar(selfInst, "card_index").AsInt(-1);
         if (const CustomCardDef* def = FindCustomCard(cid)) {
-            YYTK::SetInstVar(selfInst, "activate", RValue::FromDouble(def->inDeck ? 1.0 : 0.0));
-            YYTK::SetInstVar(selfInst, "card_new", RValue::FromDouble(0.0));
-            YYTK::SetInstVar(selfInst, "appear",   RValue::FromDouble(1.0));
+            Gml::SetInstVar(selfInst, "activate", RValue::FromDouble(def->inDeck ? 1.0 : 0.0));
+            Gml::SetInstVar(selfInst, "card_new", RValue::FromDouble(0.0));
+            Gml::SetInstVar(selfInst, "appear",   RValue::FromDouble(1.0));
             ApplyCardFieldsToInstance(selfInst, *def);
             if (def->pairedCardId >= 0) {
                 if (const CustomCardDef* paired = FindCustomCard(def->pairedCardId)) {
-                    YYTK::SetInstVar(selfInst, "card_double", RValue::FromDouble(1.0));
-                    YYTK::SetInstVar(selfInst, "name_dub", YYTK::MakeString(paired->name.c_str()));
+                    Gml::SetInstVar(selfInst, "card_double", RValue::FromDouble(1.0));
+                    Gml::SetInstVar(selfInst, "name_dub", Gml::MakeString(paired->name.c_str()));
                 }
             }
-            YYTK::SetInstVar(selfInst, "redraw", RValue::FromDouble(1.0));
+            Gml::SetInstVar(selfInst, "redraw", RValue::FromDouble(1.0));
         }
     } else if (strcmp(name, "gml_Object_o_deck_card_Mouse_4") == 0 && selfInst) {
-        int cid = YYTK::GetInstVar(selfInst, "card_index").AsInt(-1);
+        int cid = Gml::GetInstVar(selfInst, "card_index").AsInt(-1);
         if (CustomCardDef* def = FindCustomCard(cid)) {
-            def->inDeck = (YYTK::GetInstVar(selfInst, "activate").AsDouble(0.0) > 0.5);
+            def->inDeck = (Gml::GetInstVar(selfInst, "activate").AsDouble(0.0) > 0.5);
             SyncCustomCardInGlobalDeck(*def);
             if (def->pairedCardId >= 0) {
                 if (CustomCardDef* paired = FindCustomCard(def->pairedCardId)) {
                     paired->inDeck = def->inDeck;
                     SyncCustomCardInGlobalDeck(*paired);
-                    YYTK::Log(CLR_AQUA, "Camp deck toggle (pair): %s + %s %s.",
+                    Gml::Log(CLR_AQUA, "Camp deck toggle (pair): %s + %s %s.",
                               def->name.c_str(), paired->name.c_str(), def->inDeck ? "ENABLED" : "DISABLED");
                 } else {
-                    YYTK::Log(CLR_AQUA, "Camp deck toggle: %s %s.", def->name.c_str(), def->inDeck ? "ENABLED" : "DISABLED");
+                    Gml::Log(CLR_AQUA, "Camp deck toggle: %s %s.", def->name.c_str(), def->inDeck ? "ENABLED" : "DISABLED");
                 }
             } else {
-                YYTK::Log(CLR_AQUA, "Camp deck toggle: %s %s.", def->name.c_str(), def->inDeck ? "ENABLED" : "DISABLED");
+                Gml::Log(CLR_AQUA, "Camp deck toggle: %s %s.", def->name.c_str(), def->inDeck ? "ENABLED" : "DISABLED");
             }
             SaveConfig();
         }
@@ -1197,7 +1197,7 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
             }
             g_PrevHotkeyDown[i] = down;
         }
-        if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) == 0) {
+        if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) == 0) {
             g_LastHeroRoadActive = -1;
             g_SeededCurrentCardBag = false;
             g_MegaTileCardId.clear();
@@ -1226,8 +1226,8 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
             if (!g_WandererSavedUnder.empty()) {
                 ReconcileOblivionedWanderers(selfInst);
             }
-            double curDayTimer = YYTK::GetGlobalVar("day_timer").AsDouble(-1.0);
-            double dayMax      = YYTK::GetGlobalVar("day_timer_max").AsDouble(0.0);
+            double curDayTimer = Gml::GetGlobalVar("day_timer").AsDouble(-1.0);
+            double dayMax      = Gml::GetGlobalVar("day_timer_max").AsDouble(0.0);
             if (curDayTimer >= 0.0 && dayMax > 0.0) {
                 if (g_PrevDayTimer >= 0.0 && curDayTimer < g_PrevDayTimer - dayMax * 0.25) {
                     if (!g_WandererSavedUnder.empty() || HasAnyWandererCardDef()) {
@@ -1240,7 +1240,7 @@ int CodePostPatch(void* rawEvent, void* rawCCAttr) {
         }
     } else if (strcmp(name, "gml_Object_o_camp_controller_Step_0") == 0 ||
                strcmp(name, "gml_Object_o_menu_Step_0") == 0) {
-        int heroCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
+        int heroCount = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0);
         if ((g_AppliedFlatHpBonus != 0.0 ||
              !g_MegaTileCardId.empty() || !g_MegaFlashAlpha.empty() ||
              !g_TileFlashAlpha.empty() || !g_WandererSavedUnder.empty() ||

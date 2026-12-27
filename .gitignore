@@ -11,6 +11,10 @@ __pycache__/
 *.lib
 *.obj
 *.o
+*.user
+*.suo
+*.VC.db
+.vs/
 
 # Runtime logs and generated user settings
 *.log

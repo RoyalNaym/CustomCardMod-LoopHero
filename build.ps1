@@ -3,31 +3,32 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BuildDir = Join-Path $Root "build"
 $OutDll = Join-Path $BuildDir "LH_CustomCard.dll"
-$SrcFiles = @(
-    (Join-Path $Root "src\main.cpp"),
-    (Join-Path $Root "src\card_registry.cpp"),
-    (Join-Path $Root "src\enemy_registry.cpp"),
-    (Join-Path $Root "src\tile_mechanics.cpp"),
-    (Join-Path $Root "src\deck_menu.cpp"),
-    (Join-Path $Root "src\hooks.cpp"),
-    (Join-Path $Root "src\autotest.cpp"),
-    (Join-Path $Root "src\sprite_gen.cpp")
-)
+$Solution = Join-Path $Root "CustomCardMod.sln"
 
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 
-$Zig = Get-Command zig -ErrorAction SilentlyContinue
-if (-not $Zig) {
-    $Fallback = Join-Path $env:LOCALAPPDATA "Programs\zig\zig.exe"
-    if (Test-Path $Fallback) { $ZigExe = $Fallback } else { throw "zig not found" }
-} else {
-    $ZigExe = $Zig.Source
+$MSBuild = (Get-Command msbuild -ErrorAction SilentlyContinue).Source
+if (-not $MSBuild) {
+    $VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $VsWhere) {
+        $VsPath = & $VsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($VsPath) {
+            $Candidate = Join-Path $VsPath "MSBuild\Current\Bin\MSBuild.exe"
+            if (Test-Path $Candidate) { $MSBuild = $Candidate }
+        }
+    }
+}
+if (-not $MSBuild) {
+    throw "MSBuild not found. Install Visual Studio with the C++ tools or run from a Developer Command Prompt."
 }
 
-Write-Host "Building $OutDll using $ZigExe..."
-& $ZigExe c++ -target x86-windows-gnu -shared -O2 -std=c++20 -o $OutDll @SrcFiles -lgdi32
+Write-Host "Building $OutDll using $MSBuild..."
+& $MSBuild $Solution /nologo /m /p:Configuration=Release /p:Platform=x86
 if ($LASTEXITCODE -ne 0) {
     throw "Build failed with exit code $LASTEXITCODE"
+}
+if (-not (Test-Path $OutDll)) {
+    throw "Build succeeded but $OutDll was not produced"
 }
 
 Write-Host "Build succeeded: $OutDll ($((Get-Item $OutDll).Length) bytes)"

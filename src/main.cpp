@@ -15,10 +15,6 @@ int g_OrigStatKillListSize = -1;
 int g_OrigStatDeathEnemyListSize = -1;
 std::unordered_map<int, int> g_SpawnerTileDayCounter;
 
-YYTKPlugin* g_PluginObject = nullptr;
-FNInstallPatch pInstallPrePatch = nullptr;
-FNInstallPatch pInstallPostPatch = nullptr;
-
 // Runtime state (main thread only after CoreReady)
 bool g_MainInitAttempted   = false;
 bool g_AssetsLoaded        = false;
@@ -188,8 +184,9 @@ void InitOnMainThread(const char* triggerEvent) {
     if (g_MainInitAttempted) return;
     g_MainInitAttempted = true;
     g_WanderRng.seed(GetTickCount());
-    YYTK::Log(CLR_AQUA, "InitOnMainThread triggered on %s", triggerEvent ? triggerEvent : "<null>");
+    Gml::Log(CLR_AQUA, "InitOnMainThread triggered on %s", triggerEvent ? triggerEvent : "<null>");
 
+    Gml::ResolveRuntime();
     AutoTestEarlyDetect();
     DiscoverEnabledPacks();
     LoadCustomEnemyDefs();
@@ -222,39 +219,43 @@ void InitOnMainThread(const char* triggerEvent) {
 
     int installed = 0;
     for (const auto& s : specs) {
-        void* addr = YYTK::FindGmlScript(s.name);
+        void* addr = Gml::FindGmlScript(s.name);
         if (!addr) {
-            YYTK::Log(CLR_RED, "Script not found in YYGMLFuncs: %s", s.name);
+            Gml::Log(CLR_RED, "Script not found in YYGMLFuncs: %s", s.name);
             continue;
         }
         if (Detour::Install6Byte(addr, reinterpret_cast<PFUNC_YYGMLScript>(s.detour), reinterpret_cast<PFUNC_YYGMLScript*>(s.origOut))) {
             ++installed;
         } else {
-            YYTK::Log(CLR_RED, "Failed 6-byte detour on %s @ %p", s.name, addr);
+            Gml::Log(CLR_RED, "Failed 6-byte detour on %s @ %p", s.name, addr);
         }
     }
 
-    uintptr_t exeBase = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
     const uint8_t yyErrPrologue[5] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
-    bool yyErrHookOk = Detour::Install5Byte(
-        reinterpret_cast<void*>(exeBase + RVA_YYERROR_SHOWDIALOG),
-        yyErrPrologue,
-        HookYYErrorShowDialog,
-        &OrigYYErrorShowDialog
-    );
-    if (!yyErrHookOk) {
-        YYTK::Log(CLR_YELLOW, "Failed 5-byte detour on YYError_ShowDialog @ %p",
-                  reinterpret_cast<void*>(exeBase + RVA_YYERROR_SHOWDIALOG));
+    bool yyErrHookOk = false;
+    if (Gml::g_YYErrorShowDialog) {
+        yyErrHookOk = Detour::Install5Byte(
+            reinterpret_cast<void*>(Gml::g_YYErrorShowDialog),
+            yyErrPrologue,
+            HookYYErrorShowDialog,
+            &OrigYYErrorShowDialog
+        );
+        if (!yyErrHookOk) {
+            Gml::Log(CLR_YELLOW, "Failed 5-byte detour on YYError_ShowDialog @ %p",
+                      reinterpret_cast<void*>(Gml::g_YYErrorShowDialog));
+        }
+    } else {
+        Gml::Log(CLR_YELLOW, "Skipping YYError_ShowDialog detour: function address not resolved.");
     }
 
-    OrigHPmax         = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Script___HPmax"));
-    OrigHeroQuickHeal = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Script___hero_quickheal"));
-    OrigNewUnitBuffs  = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Script___new_unit_buffs"));
-    OrigEnemyGetTypes = reinterpret_cast<PFUNC_YYGMLScript>(YYTK::FindGmlScript("gml_Script___enemy_get_types"));
+    OrigHPmax         = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___HPmax"));
+    OrigHeroQuickHeal = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___hero_quickheal"));
+    OrigNewUnitBuffs  = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___new_unit_buffs"));
+    OrigEnemyGetTypes = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___enemy_get_types"));
 
     constexpr int totalSpecs = static_cast<int>(sizeof(specs) / sizeof(specs[0]));
     g_HooksInstalled = (installed == totalSpecs);
-    YYTK::Log(g_HooksInstalled ? CLR_GREEN : CLR_YELLOW,
+    Gml::Log(g_HooksInstalled ? CLR_GREEN : CLR_YELLOW,
               "Init complete: packs=%d, sprites=%s, enemySprites=%s, detours=%d/%d, yyErrHook=%s, HPmax=%p, QuickHeal=%p, customCards=%d, customEnemies=%d, cardsPerRow=%d",
               static_cast<int>(g_LoadedPacks.size()),
               g_AssetsLoaded ? "OK" : "FAIL",
@@ -271,67 +272,12 @@ void InitOnMainThread(const char* triggerEvent) {
     AutoTestInit();
 }
 
-DWORD WINAPI ResolveCoreThread(LPVOID) {
-    while (true) {
-        Sleep(15);
-        void* rawCoreReady = nullptr;
-        if (!YYTK::pPmGetExported || YYTK::pPmGetExported("CoreReady", rawCoreReady) != YYTK_OK || !rawCoreReady) {
-            continue;
-        }
-        auto pCoreReady = reinterpret_cast<FNCoreReady>(rawCoreReady);
-        if (!pCoreReady()) continue;
-
-        void* rawPre = nullptr;
-        void* rawPost = nullptr;
-
-        if (YYTK::pPmGetExported("API_InstallPrePatch", rawPre) == YYTK_OK && rawPre) {
-            pInstallPrePatch = reinterpret_cast<FNInstallPatch>(rawPre);
-        }
-        if (YYTK::pPmGetExported("API_InstallPostPatch", rawPost) == YYTK_OK && rawPost) {
-            pInstallPostPatch = reinterpret_cast<FNInstallPatch>(rawPost);
-        }
-
-        if (pInstallPrePatch && pInstallPostPatch) {
-            pInstallPrePatch(CodePrePatch);
-            pInstallPostPatch(CodePostPatch);
-            YYTK::Log(CLR_GREEN, "Registered with LoopHeroCallbackCore; waiting for first main-thread tick.");
-        } else {
-            YYTK::Log(CLR_RED, "Failed to resolve CallbackCore patch installers.");
-        }
-        return 0;
-    }
-}
-
-YYTKStatus PluginUnload() {
+void ShutdownMod() {
     g_DeckScrollSurf = -1;
     g_BottomBadgeSpr = -1;
     g_DeckCardTargetPushed = false;
     Detour::RemoveAll();
-    if (YYTK::g_LogFile) {
-        fclose(YYTK::g_LogFile);
-        YYTK::g_LogFile = nullptr;
-    }
-    return YYTK_OK;
+    Gml::Shutdown();
 }
 
 } // namespace CustomCardMod
-
-extern "C" __declspec(dllexport) const char* __PluginGetSDKVersion() {
-    return "2.2.1";
-}
-
-extern "C" __declspec(dllexport) YYTKStatus PluginEntry(YYTKPlugin* pluginObject) {
-    CustomCardMod::g_PluginObject = pluginObject;
-    if (CustomCardMod::g_PluginObject) {
-        CustomCardMod::g_PluginObject->PluginUnload = CustomCardMod::PluginUnload;
-    }
-
-    if (!YYTK::ResolveYYTKExports()) {
-        return YYTK_FAIL;
-    }
-
-    YYTK::Log(CLR_GOLD, "Custom Card Mod (Template Placeholders) loaded.");
-    HANDLE th = CreateThread(nullptr, 0, CustomCardMod::ResolveCoreThread, nullptr, 0, nullptr);
-    if (th) CloseHandle(th);
-    return YYTK_OK;
-}

@@ -132,19 +132,29 @@ Every custom enemy is a `.json` file inside your pack's `enemies\` folder. Omit 
 
 ### For Developers
 
-Compiling from source requires [Zig](https://ziglang.org/) (`0.17+`).
+Compiling from source requires Visual Studio with the **Desktop development with C++** workload (MSBuild / `v145` toolset locally, or the `v143` override used by CI).
 
 ```powershell
-# Compile CustomCardMod\build\LH_CustomCard.dll (32-bit x86 Windows DLL)
+# Build CustomCardMod\build\LH_CustomCard.dll (Release x86) via MSBuild
 powershell -ExecutionPolicy Bypass -File build.ps1
 
 # Build, deploy, and run the save-safe automated in-game test suite
 powershell -ExecutionPolicy Bypass -File run_autotest.ps1 -Suite full -TimeoutSeconds 150
 ```
 
-#### Source Layout
+The project can also be opened and built directly from `CustomCardMod.sln` (target **Release | x86**).
+
+#### Project Layout
+- [`CustomCardMod.sln`](CustomCardMod.sln) / [`CustomCardMod.vcxproj`](CustomCardMod.vcxproj): MSBuild solution and DLL project.
+- [`dllmain.cpp`](dllmain.cpp): `DllMain`, `PluginEntry`, `PluginUnload`, and LoopHeroCallbackCore patch registration.
+- [`PluginSetup.h`](PluginSetup.h): Plugin name, `Misc::Print` logging helpers, and YYTK `Binds` wrappers.
+- [`SDK/`](SDK/): Vendored YYToolkit plugin SDK sources and headers (GameMaker structures, events, and API exports).
+- [`LH/`](LH/): Shared Loop Hero helper headers (`LHCore.h`, `CallbackCore.h`, `Config.h`, `Filesystem.h`, object/sprite enums, etc.).
 - [`src/mod_state.hpp`](src/mod_state.hpp): Shared types, layout constants, globals, and cross-module declarations.
-- [`src/main.cpp`](src/main.cpp): DLL entry point, main-thread init, and clean unload.
+- [`src/main.cpp`](src/main.cpp): Main-thread initialization and clean unload cleanup.
+- [`src/gml_bindings.hpp`](src/gml_bindings.hpp): Convenience GameMaker value helpers built on top of the vendored SDK.
+- [`src/mod_constants.hpp`](src/mod_constants.hpp): Loop Hero 1.155 fallback RVAs, sprite IDs, and object IDs.
+- [`src/runtime_resolver.hpp`](src/runtime_resolver.hpp): Runtime pattern scanner and script-table discovery so functions are located dynamically in memory instead of relying on fixed RVAs.
 - [`src/sprite_gen.cpp`](src/sprite_gen.cpp): PNG header reader, RGBA PNG encoder, pure-C++ PNG decoder, and in-memory `*_build` / `*_glow` / `road_land` generator.
 - [`src/card_registry.cpp`](src/card_registry.cpp): Pack discovery, JSON card loading, pair-aware auto-IDs, pack-scoped `config.ini`, deck list syncing, and sprite merging.
 - [`src/enemy_registry.cpp`](src/enemy_registry.cpp): Pack JSON custom enemy loading, auto-inferred frame counts, enemy sprite strips, type-list registration, kill/death list padding, and `___enemy_stats` hook.
@@ -154,7 +164,6 @@ powershell -ExecutionPolicy Bypass -File run_autotest.ps1 -Suite full -TimeoutSe
 - [`src/autotest.cpp`](src/autotest.cpp): Save-safe autonomous in-game test suite and screenshot harness.
 - [`src/json_min.hpp`](src/json_min.hpp): Zero-dependency UTF-8 JSON parser.
 - [`src/detour.hpp`](src/detour.hpp): 5-byte and 6-byte inline x86 detour helper.
-- [`src/yytk_min.hpp`](src/yytk_min.hpp): Pure-C ABI-stable YYToolkit and GameMaker bindings.
 
 #### Engineering Session Logs
 - [Session 1 Log](docs/temp/LOOP%20HERO%20MODDING%20-%20SESSION%201.md): Initial prototype, road strips, `3x3` Mega Feature, and crash debugging.

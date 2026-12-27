@@ -19,8 +19,8 @@ std::string ToLowerEnemyAscii(std::string s) {
 int LoadEnemyStripSprite(const char* fullPath, int frames, double xorig, double yorig, double playbackFps) {
     if (!fullPath || !fullPath[0]) return -1;
 
-    int spr = YYTK::CallBuiltin("sprite_add", {
-        YYTK::MakeString(fullPath),
+    int spr = Gml::CallBuiltin("sprite_add", {
+        Gml::MakeString(fullPath),
         RValue::FromDouble(static_cast<double>(std::max(1, frames))),
         RValue::FromBool(false),
         RValue::FromBool(false),
@@ -28,23 +28,23 @@ int LoadEnemyStripSprite(const char* fullPath, int frames, double xorig, double 
         RValue::FromDouble(yorig)
     }).AsInt(-1);
     if (spr < 0) {
-        YYTK::Log(CLR_RED, "Failed to load enemy sprite: %s", fullPath);
+        Gml::Log(CLR_RED, "Failed to load enemy sprite: %s", fullPath);
         return -1;
     }
 
     if (playbackFps > 0.0) {
-        YYTK::CallBuiltin("sprite_set_speed", {
+        Gml::CallBuiltin("sprite_set_speed", {
             RValue::FromDouble(static_cast<double>(spr)),
             RValue::FromDouble(playbackFps),
             RValue::FromDouble(0.0)
         });
     }
 
-    int actualFrames = YYTK::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(spr))}).AsInt(-1);
+    int actualFrames = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(spr))}).AsInt(-1);
     if (actualFrames != frames) {
-        YYTK::Log(CLR_YELLOW, "Enemy sprite %s frame count mismatch: got %d, expected %d", fullPath, actualFrames, frames);
+        Gml::Log(CLR_YELLOW, "Enemy sprite %s frame count mismatch: got %d, expected %d", fullPath, actualFrames, frames);
     }
-    YYTK::Log(CLR_GREEN, "Loaded enemy sprite %s -> spr=%d (frames=%d, orig=%.0f,%.0f, fps=%.0f)",
+    Gml::Log(CLR_GREEN, "Loaded enemy sprite %s -> spr=%d (frames=%d, orig=%.0f,%.0f, fps=%.0f)",
               fullPath, spr, actualFrames, xorig, yorig, playbackFps);
     return spr;
 }
@@ -58,25 +58,25 @@ bool ResolveAndValidateEnemyFrames(const CustomEnemyDef& def,
     if (path.empty()) return false;
     int w = 0, h = 0;
     if (!ReadPngDimensions(path.c_str(), w, h)) {
-        YYTK::Log(CLR_RED, "Enemy '%s' %s sprite unreadable or not a valid PNG: %s",
+        Gml::Log(CLR_RED, "Enemy '%s' %s sprite unreadable or not a valid PNG: %s",
                   def.key.c_str(), slotName, path.c_str());
         return false;
     }
     if (framesInOut <= 0) {
         if (w <= 0 || (w % expectedFrameW) != 0) {
-            YYTK::Log(CLR_RED, "Enemy '%s' %s sprite '%s' is %dx%d; width must be a multiple of %d",
+            Gml::Log(CLR_RED, "Enemy '%s' %s sprite '%s' is %dx%d; width must be a multiple of %d",
                       def.key.c_str(), slotName, path.c_str(), w, h, expectedFrameW);
             return false;
         }
         framesInOut = w / expectedFrameW;
         if (h != expectedFrameH) {
-            YYTK::Log(CLR_YELLOW, "Enemy '%s' %s sprite '%s' height is %d (expected %d).",
+            Gml::Log(CLR_YELLOW, "Enemy '%s' %s sprite '%s' height is %d (expected %d).",
                       def.key.c_str(), slotName, path.c_str(), h, expectedFrameH);
         }
-        YYTK::Log(CLR_AQUA, "Enemy '%s' %s auto-inferred %d frame(s) from %dx%d PNG.",
+        Gml::Log(CLR_AQUA, "Enemy '%s' %s auto-inferred %d frame(s) from %dx%d PNG.",
                   def.key.c_str(), slotName, framesInOut, w, h);
     } else if (w <= 0 || (w % framesInOut) != 0) {
-        YYTK::Log(CLR_YELLOW, "Enemy '%s' %s sprite '%s' width %d is not evenly divisible by explicit frames=%d.",
+        Gml::Log(CLR_YELLOW, "Enemy '%s' %s sprite '%s' width %d is not evenly divisible by explicit frames=%d.",
                   def.key.c_str(), slotName, path.c_str(), w, framesInOut);
     }
     return true;
@@ -109,12 +109,12 @@ void ApplyEnemyTypeFlag(CustomEnemyDef& def, const std::string& rawType) {
     else if (t == "magicdamage" || t == "mage")  def.typeMagicDamage = true;
     else if (t == "soul")                        def.typeSoul = true;
     else {
-        YYTK::Log(CLR_YELLOW, "Unknown enemy type '%s' in %s; ignoring.", rawType.c_str(), def.key.c_str());
+        Gml::Log(CLR_YELLOW, "Unknown enemy type '%s' in %s; ignoring.", rawType.c_str(), def.key.c_str());
     }
 }
 
 void SyncOneTypeList(const char* listGlobalName, bool CustomEnemyDef::*flag) {
-    double listId = YYTK::GetGlobalVar(listGlobalName).AsDouble(-1.0);
+    double listId = Gml::GetGlobalVar(listGlobalName).AsDouble(-1.0);
     if (!DsListExists(listId)) return;
     for (const auto& def : g_CustomEnemies) {
         if (def.*flag) {
@@ -125,28 +125,28 @@ void SyncOneTypeList(const char* listGlobalName, bool CustomEnemyDef::*flag) {
 
 void PadOneEnemyStatList(const char* globalName, int& origSizeOut) {
     if (g_CustomEnemies.empty() || g_CustomEnemyMaxId < FIRST_CUSTOM_ENEMY_ID) return;
-    double listId = YYTK::GetGlobalVar(globalName).AsDouble(-1.0);
+    double listId = Gml::GetGlobalVar(globalName).AsDouble(-1.0);
     if (!DsListExists(listId)) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(-1);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(-1);
     if (sz < 0) return;
     if (origSizeOut < 0 && sz > 0) {
         origSizeOut = sz;
-        YYTK::Log(CLR_AQUA, "Vanilla %s size = %d", globalName, sz);
+        Gml::Log(CLR_AQUA, "Vanilla %s size = %d", globalName, sz);
     }
     while (sz <= g_CustomEnemyMaxId) {
-        YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(listId), RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(listId), RValue::FromDouble(0.0)});
         ++sz;
     }
 }
 
 void RestoreOneEnemyStatList(const char* globalName, int origSize) {
     if (origSize <= 0) return;
-    double listId = YYTK::GetGlobalVar(globalName).AsDouble(-1.0);
+    double listId = Gml::GetGlobalVar(globalName).AsDouble(-1.0);
     if (!DsListExists(listId)) return;
     for (int guard = 0; guard < 512; ++guard) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(-1);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(-1);
         if (sz <= origSize) break;
-        YYTK::CallBuiltin("ds_list_delete", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(sz - 1))});
+        Gml::CallBuiltin("ds_list_delete", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(sz - 1))});
     }
 }
 
@@ -214,12 +214,12 @@ void LoadCustomEnemyDefs() {
             JsonValue root;
             std::string err;
             if (!ParseJsonFile(fullPath.c_str(), root, err)) {
-                YYTK::Log(CLR_RED, "Failed to parse enemy JSON %s\\%s: %s",
+                Gml::Log(CLR_RED, "Failed to parse enemy JSON %s\\%s: %s",
                           pack.id.c_str(), fileName.c_str(), err.c_str());
                 continue;
             }
             if (!root.IsObject()) {
-                YYTK::Log(CLR_RED, "Enemy JSON %s\\%s root is not an object; skipping.",
+                Gml::Log(CLR_RED, "Enemy JSON %s\\%s root is not an object; skipping.",
                           pack.id.c_str(), fileName.c_str());
                 continue;
             }
@@ -277,7 +277,7 @@ void LoadCustomEnemyDefs() {
                     if (IsAllowedEnemyTrait(t)) {
                         def.traits.push_back(t);
                     } else {
-                        YYTK::Log(CLR_YELLOW, "Unknown/unsupported trait '%s' in enemy %s:%s; ignoring.",
+                        Gml::Log(CLR_YELLOW, "Unknown/unsupported trait '%s' in enemy %s:%s; ignoring.",
                                   tr.strVal.c_str(), pack.id.c_str(), def.key.c_str());
                     }
                 }
@@ -303,12 +303,12 @@ void LoadCustomEnemyDefs() {
             if (idVal && idVal->IsNumber()) {
                 int explicitId = static_cast<int>(llround(idVal->numVal));
                 if (explicitId < FIRST_CUSTOM_ENEMY_ID) {
-                    YYTK::Log(CLR_RED, "Enemy %s\\%s has invalid id=%d (must be >= %d); skipping.",
+                    Gml::Log(CLR_RED, "Enemy %s\\%s has invalid id=%d (must be >= %d); skipping.",
                               pack.id.c_str(), fileName.c_str(), explicitId, FIRST_CUSTOM_ENEMY_ID);
                     continue;
                 }
                 if (usedIds.find(explicitId) != usedIds.end()) {
-                    YYTK::Log(CLR_RED, "Enemy %s\\%s duplicates id=%d; skipping.",
+                    Gml::Log(CLR_RED, "Enemy %s\\%s duplicates id=%d; skipping.",
                               pack.id.c_str(), fileName.c_str(), explicitId);
                     continue;
                 }
@@ -338,10 +338,10 @@ void LoadCustomEnemyDefs() {
         g_CustomEnemyMaxId = g_CustomEnemies.back().id;
     }
 
-    YYTK::Log(CLR_AQUA, "Loaded %d custom enemy definition(s) from %zu enabled pack(s) (maxId=%d).",
+    Gml::Log(CLR_AQUA, "Loaded %d custom enemy definition(s) from %zu enabled pack(s) (maxId=%d).",
               static_cast<int>(g_CustomEnemies.size()), g_LoadedPacks.size(), g_CustomEnemyMaxId);
     for (const auto& def : g_CustomEnemies) {
-        YYTK::Log(CLR_AQUA, "  Enemy id=%d [%s:%s] name=\"%s\" hp=%.1f dmg=%.1f spd=%.2f xp=%.0f",
+        Gml::Log(CLR_AQUA, "  Enemy id=%d [%s:%s] name=\"%s\" hp=%.1f dmg=%.1f spd=%.2f xp=%.0f",
                   def.id, def.packId.c_str(), def.key.c_str(), def.name.c_str(),
                   def.hp, def.damage, def.attackSpeed, def.xp);
     }
@@ -384,7 +384,7 @@ void LoadCustomEnemySprites() {
 
         if (!def.HasRequiredSprites()) {
             allOk = false;
-            YYTK::Log(CLR_RED, "Enemy %s:%s (id=%d) is missing required sprites.",
+            Gml::Log(CLR_RED, "Enemy %s:%s (id=%d) is missing required sprites.",
                       def.packId.c_str(), def.key.c_str(), def.id);
         }
     }
@@ -393,7 +393,7 @@ void LoadCustomEnemySprites() {
 
 void SyncCustomEnemiesInTypeLists() {
     if (g_CustomEnemies.empty()) return;
-    double livingList = YYTK::GetGlobalVar("entype_living").AsDouble(-1.0);
+    double livingList = Gml::GetGlobalVar("entype_living").AsDouble(-1.0);
     if (!DsListExists(livingList)) return;
 
     SyncOneTypeList("entype_living",      &CustomEnemyDef::typeLiving);
@@ -426,10 +426,10 @@ void ResolveCardEnemySpawners() {
             const CustomEnemyDef* edef = FindCustomEnemyByKey(card.spawnEnemyKey, card.packId);
             if (edef) {
                 card.spawnEnemyId = edef->id;
-                YYTK::Log(CLR_AQUA, "Card %s (id=%d) spawner resolved '%s' -> enemy id=%d",
+                Gml::Log(CLR_AQUA, "Card %s (id=%d) spawner resolved '%s' -> enemy id=%d",
                           card.configKey.c_str(), card.id, card.spawnEnemyKey.c_str(), card.spawnEnemyId);
             } else {
-                YYTK::Log(CLR_YELLOW, "Card %s (id=%d) spawner could not find enemy key '%s'.",
+                Gml::Log(CLR_YELLOW, "Card %s (id=%d) spawner could not find enemy key '%s'.",
                           card.configKey.c_str(), card.id, card.spawnEnemyKey.c_str());
             }
         }
@@ -446,54 +446,54 @@ void ApplyCustomEnemyStats(CInstance* self, const CustomEnemyDef& def) {
     int hurtSpr   = (def.hurtSpr >= 0)   ? def.hurtSpr   : idleSpr;
     int deathSpr  = (def.deathSpr >= 0)  ? def.deathSpr  : idleSpr;
 
-    YYTK::SetInstVar(self, "idle",         RValue::FromDouble(static_cast<double>(idleSpr)));
-    YYTK::SetInstVar(self, "charge",       RValue::FromDouble(static_cast<double>(chargeSpr)));
-    YYTK::SetInstVar(self, "atack",        RValue::FromDouble(static_cast<double>(attackSpr)));
-    YYTK::SetInstVar(self, "hurt",         RValue::FromDouble(static_cast<double>(hurtSpr)));
-    YYTK::SetInstVar(self, "die",          RValue::FromDouble(static_cast<double>(deathSpr)));
-    YYTK::SetInstVar(self, "sprite_index", RValue::FromDouble(static_cast<double>(idleSpr)));
-    YYTK::SetInstVar(self, "image_index",  RValue::FromDouble(0.0));
-    YYTK::SetInstVar(self, "orig",         RValue::FromDouble(0.0));
+    Gml::SetInstVar(self, "idle",         RValue::FromDouble(static_cast<double>(idleSpr)));
+    Gml::SetInstVar(self, "charge",       RValue::FromDouble(static_cast<double>(chargeSpr)));
+    Gml::SetInstVar(self, "atack",        RValue::FromDouble(static_cast<double>(attackSpr)));
+    Gml::SetInstVar(self, "hurt",         RValue::FromDouble(static_cast<double>(hurtSpr)));
+    Gml::SetInstVar(self, "die",          RValue::FromDouble(static_cast<double>(deathSpr)));
+    Gml::SetInstVar(self, "sprite_index", RValue::FromDouble(static_cast<double>(idleSpr)));
+    Gml::SetInstVar(self, "image_index",  RValue::FromDouble(0.0));
+    Gml::SetInstVar(self, "orig",         RValue::FromDouble(0.0));
 
-    YYTK::SetInstVar(self, "txt_name", YYTK::MakeString(def.name.c_str()));
+    Gml::SetInstVar(self, "txt_name", Gml::MakeString(def.name.c_str()));
 
     // Type flags for tooltips, perks, and native combat interactions
-    YYTK::SetInstVar(self, "living",      RValue::FromDouble(def.typeLiving      ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "undead",      RValue::FromDouble(def.typeUndead      ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "vampire",     RValue::FromDouble(def.typeVampire     ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "swarm",       RValue::FromDouble(def.typeSwarm       ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "tree",        RValue::FromDouble(def.typeTree        ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "liquid",      RValue::FromDouble(def.typeLiquid      ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "thing",       RValue::FromDouble(def.typeThing       ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "artificial",  RValue::FromDouble(def.typeArtificial  ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "cosmic",      RValue::FromDouble(def.typeCosmic      ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "magicdamage", RValue::FromDouble(def.typeMagicDamage ? 1.0 : 0.0));
-    YYTK::SetInstVar(self, "soul",        RValue::FromDouble(def.typeSoul        ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "living",      RValue::FromDouble(def.typeLiving      ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "undead",      RValue::FromDouble(def.typeUndead      ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "vampire",     RValue::FromDouble(def.typeVampire     ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "swarm",       RValue::FromDouble(def.typeSwarm       ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "tree",        RValue::FromDouble(def.typeTree        ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "liquid",      RValue::FromDouble(def.typeLiquid      ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "thing",       RValue::FromDouble(def.typeThing       ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "artificial",  RValue::FromDouble(def.typeArtificial  ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "cosmic",      RValue::FromDouble(def.typeCosmic      ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "magicdamage", RValue::FromDouble(def.typeMagicDamage ? 1.0 : 0.0));
+    Gml::SetInstVar(self, "soul",        RValue::FromDouble(def.typeSoul        ? 1.0 : 0.0));
 
     SyncCustomEnemiesInTypeLists();
 
     // Vanilla scaling factors (matches variables.ini [game] enemy_scale_* & round_buff_*)
-    double globalCircle = YYTK::GetGlobalVar("circle_num").AsDouble(1.0);
-    double circle = YYTK::GetInstVar(self, "lvl").AsDouble(globalCircle);
+    double globalCircle = Gml::GetGlobalVar("circle_num").AsDouble(1.0);
+    double circle = Gml::GetInstVar(self, "lvl").AsDouble(globalCircle);
     if (circle < 1.0) circle = (globalCircle >= 1.0) ? globalCircle : 1.0;
-    YYTK::SetInstVar(self, "lvl", RValue::FromDouble(circle));
+    Gml::SetInstVar(self, "lvl", RValue::FromDouble(circle));
 
-    int diff = YYTK::GetGlobalVar("difficulty").AsInt(0);
+    int diff = Gml::GetGlobalVar("difficulty").AsInt(0);
     if (diff < 0) diff = 0;
     if (diff > 3) diff = 3;
 
     double enemyScale = (diff == 0) ? 0.95 : 1.0;
     double defaultRoundBuff = (diff == 0) ? 0.006 : ((diff == 1) ? 0.01 : 0.014);
-    double roundBuff = YYTK::GetGlobalVar("INI_ROUNDBUFF").AsDouble(defaultRoundBuff);
+    double roundBuff = Gml::GetGlobalVar("INI_ROUNDBUFF").AsDouble(defaultRoundBuff);
     double loopFactor = circle * (1.0 + roundBuff * (circle - 1.0)) * enemyScale;
 
-    double hpDesScale = YYTK::GetGlobalVar("HP_desscale").AsDouble(1.0);
+    double hpDesScale = Gml::GetGlobalVar("HP_desscale").AsDouble(1.0);
     if (hpDesScale < 0.1) hpDesScale = 0.1;
 
-    double oasisSpd = YYTK::GetGlobalVar("ATTSPDfoe_oasis").AsDouble(1.0);
+    double oasisSpd = Gml::GetGlobalVar("ATTSPDfoe_oasis").AsDouble(1.0);
     if (oasisSpd < 0.25) oasisSpd = 0.25;
 
-    double questScale = (YYTK::GetInstVar(self, "quest").AsDouble(0.0) > 0.5) ? 1.15 : 1.0;
+    double questScale = (Gml::GetInstVar(self, "quest").AsDouble(0.0) > 0.5) ? 1.15 : 1.0;
 
     double hpMax = std::max(1.0, def.hp * loopFactor * hpDesScale * questScale);
     double str   = std::max(0.5, def.damage * loopFactor * questScale);
@@ -503,47 +503,47 @@ void ApplyCustomEnemyStats(CInstance* self, const CustomEnemyDef& def) {
     double hpMag = def.magicHp * loopFactor;
     double xp    = std::max(1.0, round(def.xp * (1.0 + 0.1 * (circle - 1.0))));
 
-    YYTK::SetInstVar(self, "hp",              RValue::FromDouble(hpMax));
-    YYTK::SetInstVar(self, "hpmax",           RValue::FromDouble(hpMax));
-    YYTK::SetInstVar(self, "hp_disp",         RValue::FromDouble(hpMax));
-    YYTK::SetInstVar(self, "base_hpmax",      RValue::FromDouble(hpMax));
-    YYTK::SetInstVar(self, "str",             RValue::FromDouble(str));
-    YYTK::SetInstVar(self, "base_str",        RValue::FromDouble(str));
-    YYTK::SetInstVar(self, "def",             RValue::FromDouble(defV));
-    YYTK::SetInstVar(self, "base_def",        RValue::FromDouble(defV));
-    YYTK::SetInstVar(self, "spd",             RValue::FromDouble(spd));
-    YYTK::SetInstVar(self, "base_spd",        RValue::FromDouble(spd));
-    YYTK::SetInstVar(self, "evade",           RValue::FromDouble(def.evasion));
-    YYTK::SetInstVar(self, "base_evd",        RValue::FromDouble(def.evasion));
-    YYTK::SetInstVar(self, "regen",           RValue::FromDouble(regen));
-    YYTK::SetInstVar(self, "hpmag",           RValue::FromDouble(hpMag));
-    YYTK::SetInstVar(self, "hpmagmax",        RValue::FromDouble(hpMag));
-    YYTK::SetInstVar(self, "counter",         RValue::FromDouble(def.counter));
-    YYTK::SetInstVar(self, "critchan",        RValue::FromDouble(def.critChance));
-    YYTK::SetInstVar(self, "critperc",        RValue::FromDouble(def.critDamage));
-    YYTK::SetInstVar(self, "vamphealpercent", RValue::FromDouble(def.vampHealPercent));
-    YYTK::SetInstVar(self, "xp_give",         RValue::FromDouble(xp));
+    Gml::SetInstVar(self, "hp",              RValue::FromDouble(hpMax));
+    Gml::SetInstVar(self, "hpmax",           RValue::FromDouble(hpMax));
+    Gml::SetInstVar(self, "hp_disp",         RValue::FromDouble(hpMax));
+    Gml::SetInstVar(self, "base_hpmax",      RValue::FromDouble(hpMax));
+    Gml::SetInstVar(self, "str",             RValue::FromDouble(str));
+    Gml::SetInstVar(self, "base_str",        RValue::FromDouble(str));
+    Gml::SetInstVar(self, "def",             RValue::FromDouble(defV));
+    Gml::SetInstVar(self, "base_def",        RValue::FromDouble(defV));
+    Gml::SetInstVar(self, "spd",             RValue::FromDouble(spd));
+    Gml::SetInstVar(self, "base_spd",        RValue::FromDouble(spd));
+    Gml::SetInstVar(self, "evade",           RValue::FromDouble(def.evasion));
+    Gml::SetInstVar(self, "base_evd",        RValue::FromDouble(def.evasion));
+    Gml::SetInstVar(self, "regen",           RValue::FromDouble(regen));
+    Gml::SetInstVar(self, "hpmag",           RValue::FromDouble(hpMag));
+    Gml::SetInstVar(self, "hpmagmax",        RValue::FromDouble(hpMag));
+    Gml::SetInstVar(self, "counter",         RValue::FromDouble(def.counter));
+    Gml::SetInstVar(self, "critchan",        RValue::FromDouble(def.critChance));
+    Gml::SetInstVar(self, "critperc",        RValue::FromDouble(def.critDamage));
+    Gml::SetInstVar(self, "vamphealpercent", RValue::FromDouble(def.vampHealPercent));
+    Gml::SetInstVar(self, "xp_give",         RValue::FromDouble(xp));
 
     // Loot parameters
-    YYTK::SetInstVar(self, "item_chance",            RValue::FromDouble(def.itemChance));
-    YYTK::SetInstVar(self, "item_number_bottomline", RValue::FromDouble(static_cast<double>(def.itemMin)));
-    YYTK::SetInstVar(self, "item_number_topline",    RValue::FromDouble(static_cast<double>(def.itemMax)));
-    YYTK::SetInstVar(self, "item_bonuslevel",        RValue::FromDouble(static_cast<double>(def.itemBonusLevel)));
-    YYTK::SetInstVar(self, "tier",                   RValue::FromDouble(static_cast<double>(def.itemTier)));
+    Gml::SetInstVar(self, "item_chance",            RValue::FromDouble(def.itemChance));
+    Gml::SetInstVar(self, "item_number_bottomline", RValue::FromDouble(static_cast<double>(def.itemMin)));
+    Gml::SetInstVar(self, "item_number_topline",    RValue::FromDouble(static_cast<double>(def.itemMax)));
+    Gml::SetInstVar(self, "item_bonuslevel",        RValue::FromDouble(static_cast<double>(def.itemBonusLevel)));
+    Gml::SetInstVar(self, "tier",                   RValue::FromDouble(static_cast<double>(def.itemTier)));
 
     // Optional boolean native traits
     for (const auto& trait : def.traits) {
         double val = (trait == "bony") ? 0.7 : 1.0;
-        YYTK::SetInstVar(self, trait.c_str(), RValue::FromDouble(val));
+        Gml::SetInstVar(self, trait.c_str(), RValue::FromDouble(val));
     }
 
     // Tile modifier buffs (Lighthouse & Vampire Mansion)
-    if (YYTK::GetInstVar(self, "light").AsDouble(0.0) > 0.5) {
-        double curSpdBuff = YYTK::GetInstVar(self, "spd_buff").AsDouble(0.0);
-        YYTK::SetInstVar(self, "spd_buff", RValue::FromDouble(curSpdBuff + 0.2));
+    if (Gml::GetInstVar(self, "light").AsDouble(0.0) > 0.5) {
+        double curSpdBuff = Gml::GetInstVar(self, "spd_buff").AsDouble(0.0);
+        Gml::SetInstVar(self, "spd_buff", RValue::FromDouble(curSpdBuff + 0.2));
     }
-    if (YYTK::GetInstVar(self, "vamp").AsDouble(0.0) > 0.5 && !def.typeArtificial && !def.typeThing) {
-        YYTK::SetInstVar(self, "vamp", RValue::FromDouble(1.0));
+    if (Gml::GetInstVar(self, "vamp").AsDouble(0.0) > 0.5 && !def.typeArtificial && !def.typeThing) {
+        Gml::SetInstVar(self, "vamp", RValue::FromDouble(1.0));
     }
 
     // Let Loop Hero compute native battle-start auras and buffs
@@ -552,12 +552,12 @@ void ApplyCustomEnemyStats(CInstance* self, const CustomEnemyDef& def) {
         OrigNewUnitBuffs(self, self, &dummy, 0, nullptr);
     }
 
-    YYTK::Log(CLR_AQUA, "Applied custom enemy stats id=%d (%s) lvl=%.0f hp=%.1f str=%.1f spd=%.2f xp=%.0f",
+    Gml::Log(CLR_AQUA, "Applied custom enemy stats id=%d (%s) lvl=%.0f hp=%.1f str=%.1f spd=%.2f xp=%.0f",
               def.id, def.name.c_str(), circle, hpMax, str, spd, xp);
 }
 
 RValue* __cdecl HookEnemyStats(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
-    int eid = self ? YYTK::GetInstVar(self, "enemy").AsInt(-1) : -1;
+    int eid = self ? Gml::GetInstVar(self, "enemy").AsInt(-1) : -1;
     if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
         EnsureEnemyStatListsCoverCustomEnemies();
         ApplyCustomEnemyStats(self, *def);
