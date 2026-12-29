@@ -15,5 +15,6 @@
     },
     "effects": {
         "max_hp": 4
-    }
+    },
+    "encyclopedia_hidden": true
 }

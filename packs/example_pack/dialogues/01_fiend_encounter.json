@@ -1,0 +1,21 @@
+{
+  "key": "fiend_encounter",
+  "title": "First Encounter",
+  "speakers": ["H", "-FIEND"],
+  "lines": [
+    { "speaker": 1, "text": "A sketched shape... stepped right out of an unfinished ledger.#Do you remember drawing me?" },
+    { "speaker": 0, "text": "Not really. Still, if you're standing in the road, I have to get through." },
+    { "speaker": 1, "text": "Then let us test the ^custom dialogue^ runner together!" }
+  ],
+  "trigger": {
+    "type": "enemy_encounter",
+    "enemy": "PlaceholderFiend",
+    "once": true
+  },
+  "encyclopedia": {
+    "enemy": "PlaceholderFiend",
+    "slot": "encounter",
+    "unlocked": true
+  },
+  "hotkey": "F9"
+}

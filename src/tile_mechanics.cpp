@@ -257,6 +257,9 @@ std::vector<BoardTile> CollectBoardTiles(bool includeRoad, bool includeNotRoad) 
                 RValue::FromDouble(static_cast<double>(i))
             }).AsDouble(-1.0);
             if (tid <= 0.0) continue;
+            // In GameMaker, o_not_road inherits from o_road, so instance_find(o_road, ...) returns both.
+            int actualObj = YYTK::GetInstVar(tid, "object_index").AsInt(-1);
+            if (isRoadFlag && actualObj != OBJ_O_ROAD) continue;
             int intTid = static_cast<int>(tid);
             if (!seenIds.insert(intTid).second) continue;
             double tx = YYTK::GetInstVar(tid, "x").AsDouble(0.0);
@@ -450,6 +453,9 @@ void QueueTileFlash(double tid, const CustomCardDef& def, bool isRoad) {
     if (isRoad && def.roadBuildSpr >= 0) {
         e.spr    = def.roadBuildSpr;
         e.subimg = YYTK::GetInstVar(tid, "road_img").AsInt(0);
+    } else if (!isRoad && def.HasAnimatedLand() && def.landAnimBuildSpr >= 0) {
+        e.spr    = def.landAnimBuildSpr;
+        e.subimg = ComputeAnimatedTileFrame(def, static_cast<int>(tid));
     } else {
         e.spr    = SPR_S_LANDS_BUILD;
         e.subimg = def.id;
@@ -764,6 +770,12 @@ void SaveWandererStateToDisk() {
         json += std::to_string(aw.wanderCardId);
         json += ",\"has_under\":";
         json += aw.hasUnder ? "true" : "false";
+        json += ",\"occupant_ready\":";
+        json += aw.occupantReady ? "true" : "false";
+        json += ",\"occupant_cooldown_days\":";
+        json += std::to_string(aw.occupantCooldownDays);
+        json += ",\"step_frame\":";
+        json += std::to_string(aw.stepFrame);
         json += ",\"gx\":";
         json += std::to_string(st.gx);
         json += ",\"gy\":";
@@ -860,9 +872,13 @@ static std::vector<ActiveWanderer> LoadSavedWanderersFromDisk() {
     for (const auto& item : arr->arrVal) {
         if (!item.IsObject()) continue;
         ActiveWanderer aw{};
-        aw.wanderCardId = item.GetInt("wander_card_id", -1);
-        aw.hasUnder     = item.GetBool("has_under", false);
-        aw.under.gx     = item.GetInt("gx", 0);
+        aw.wanderCardId         = item.GetInt("wander_card_id", -1);
+        aw.hasUnder             = item.GetBool("has_under", false);
+        aw.occupantReady        = item.GetBool("occupant_ready", true);
+        aw.occupantCooldownDays = std::max(0, item.GetInt("occupant_cooldown_days", 0));
+        aw.stepFrame            = std::max(0, item.GetInt("step_frame", 0));
+        aw.occupantInstId       = -1.0;
+        aw.under.gx             = item.GetInt("gx", 0);
         aw.under.gy     = item.GetInt("gy", 0);
         aw.under.isRoad = item.GetBool("is_road", false);
 
@@ -1158,6 +1174,15 @@ void RehydrateExpeditionOnLoad(CInstance* caller) {
     }
 
     if (!g_WandererSavedUnder.empty()) {
+        for (const auto& t : allTiles) {
+            int intTid = static_cast<int>(t.tid);
+            auto it = g_WandererSavedUnder.find(intTid);
+            if (it == g_WandererSavedUnder.end()) continue;
+            const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
+            if (wDef && wDef->HasWanderOccupant()) {
+                SyncWandererOccupantOnTile(intTid, t.isRoad, *wDef, it->second);
+            }
+        }
         SaveWandererStateToDisk();
     }
     if (anyCustomOnBoard) {
@@ -1178,6 +1203,10 @@ void ReconcileOblivionedWanderers(CInstance* caller) {
     for (auto it = g_WandererSavedUnder.begin(); it != g_WandererSavedUnder.end(); ) {
         double tid = static_cast<double>(it->first);
         if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(tid)}).AsDouble() < 0.5) {
+            if (it->second.occupantInstId > 0.0) {
+                RemoveMapEnemyFromTile(tid, it->second.occupantInstId);
+                it->second.occupantInstId = -1.0;
+            }
             const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
             if (heroAlive && it->second.hasUnder && !it->second.under.isRoad &&
                 (!wDef || wDef->wanderRestoreOnOblivion)) {
@@ -1203,6 +1232,10 @@ void ReconcileOblivionedWanderers(CInstance* caller) {
         }
         int curRidx = YYTK::GetInstVar(tid, "road_index").AsInt(-999);
         if (curRidx != it->second.wanderCardId) {
+            if (it->second.occupantInstId > 0.0) {
+                RemoveMapEnemyFromTile(tid, it->second.occupantInstId);
+                it->second.occupantInstId = -1.0;
+            }
             const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
             if (it->second.hasUnder && (!wDef || wDef->wanderRestoreOnOblivion)) {
                 RestoreTileState(tid, it->second.under, it->second.under.gx, it->second.under.gy);
@@ -1282,8 +1315,48 @@ void ProcessDailyWanderers(CInstance* caller) {
         const CustomCardDef* wDef = FindCustomCard(wTile.ridx);
         if (!wDef || !wDef->effWanderDaily) continue;
 
-        if (wInt == curHeroRoadTid) continue;
-        if (wTile.isRoad && YYTK::GetInstVar(wTile.tid, "has_enemy").AsDouble(0.0) > 0.5) continue;
+        auto savedItPre = g_WandererSavedUnder.find(wInt);
+        if (savedItPre != g_WandererSavedUnder.end() && wDef->HasWanderOccupant() && !savedItPre->second.occupantReady) {
+            savedItPre->second.occupantCooldownDays -= 1;
+            if (savedItPre->second.occupantCooldownDays <= 0) {
+                savedItPre->second.occupantCooldownDays = 0;
+                savedItPre->second.occupantReady = true;
+                YYTK::Log(CLR_AQUA, "%s occupant replenished and ready!", wDef->name.c_str());
+            }
+            movedAny = true;
+        }
+
+        if (wInt == curHeroRoadTid) {
+            if (wDef->HasWanderOccupant() && savedItPre != g_WandererSavedUnder.end()) {
+                SyncWandererOccupantOnTile(wInt, wTile.isRoad, *wDef, savedItPre->second);
+            }
+            continue;
+        }
+        // Never wander away while the player is actively fighting this tile's coin-flip encounter
+        if (g_ActiveCoinFlipBattle.active && wInt == static_cast<int>(g_ActiveCoinFlipBattle.roadTileId)) {
+            continue;
+        }
+        bool hasForeignEnemy = false;
+        if (wTile.isRoad) {
+            double ownOcc = (savedItPre != g_WandererSavedUnder.end()) ? savedItPre->second.occupantInstId : -1.0;
+            double eList = YYTK::GetInstVar(wTile.tid, "enemy_list").AsDouble(-1.0);
+            if (DsListExists(eList)) {
+                int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
+                for (int ei = 0; ei < sz; ++ei) {
+                    double ev = YYTK::CallBuiltin("ds_list_find_value", {
+                        RValue::FromDouble(eList), RValue::FromDouble(static_cast<double>(ei))
+                    }).AsDouble(-1.0);
+                    if (ev > 0.0 && fabs(ev - ownOcc) >= 0.5 &&
+                        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(ev)}).AsDouble() > 0.5) {
+                        hasForeignEnemy = true;
+                        break;
+                    }
+                }
+            } else if (YYTK::GetInstVar(wTile.tid, "has_enemy").AsDouble(0.0) > 0.5 && ownOcc <= 0.0) {
+                hasForeignEnemy = true;
+            }
+        }
+        if (hasForeignEnemy) continue;
 
         int dirCount = wDef->wanderIncludeDiagonals ? 8 : 4;
         std::vector<WanderCandidate> candidates;
@@ -1337,6 +1410,9 @@ void ProcessDailyWanderers(CInstance* caller) {
         if (candidates.empty()) {
             YYTK::Log(CLR_AQUA, "%s at (%d,%d) has no valid adjacent tile to wander to.",
                       wDef->name.c_str(), wTile.gx, wTile.gy);
+            if (wDef->HasWanderOccupant() && savedItPre != g_WandererSavedUnder.end()) {
+                SyncWandererOccupantOnTile(wInt, wTile.isRoad, *wDef, savedItPre->second);
+            }
             continue;
         }
 
@@ -1355,10 +1431,22 @@ void ProcessDailyWanderers(CInstance* caller) {
             prevState = savedIt->second;
             hadSaved = true;
         }
+        bool keepOccReady = hadSaved ? prevState.occupantReady : wDef->wanderOccupantReadyOnPlace;
+        int  keepOccCd    = hadSaved ? prevState.occupantCooldownDays : (keepOccReady ? 0 : wDef->wanderOccupantReplenishDays);
+        int nextStepFrame = hadSaved ? prevState.stepFrame : 0;
+        if (wDef->landFrames > 1) {
+            nextStepFrame = (nextStepFrame + 1) % wDef->landFrames;
+        }
+        if (hadSaved && prevState.occupantInstId > 0.0) {
+            RemoveMapEnemyFromTile(wTile.tid, prevState.occupantInstId);
+            prevState.occupantInstId = -1.0;
+        }
         bool originHasUnder = (wTile.isRoad || (hadSaved && prevState.hasUnder));
 
         const char* dstLabel = "empty";
         int savedRidxLog = 0;
+        int destIntId = -1;
+        bool destIsRoad = false;
 
         if (!originHasUnder && !cand.hasInst) {
             // Case 1: empty-land -> empty-land (move existing o_not_road directly)
@@ -1375,19 +1463,25 @@ void ProcessDailyWanderers(CInstance* caller) {
             YYTK::SetInstVar(wTile.tid, "y",     RValue::FromDouble(dstY));
             YYTK::SetInstVar(wTile.tid, "depth", RValue::FromDouble(dstDepth));
             SetOccupancyGridAt(cand.gx, cand.gy, static_cast<double>(wDef->id));
-            QueueTileFlash(wTile.tid, *wDef, false);
 
             ActiveWanderer nextState{};
-            nextState.wanderCardId   = wDef->id;
-            nextState.hasUnder       = false;
-            nextState.under.isRoad   = false;
-            nextState.under.gx       = cand.gx;
-            nextState.under.gy       = cand.gy;
-            nextState.under.x        = dstX;
-            nextState.under.y        = dstY;
-            nextState.under.depth    = dstDepth;
-            nextState.under.gridVals = dstGridVals;
+            nextState.wanderCardId         = wDef->id;
+            nextState.hasUnder             = false;
+            nextState.occupantReady        = keepOccReady;
+            nextState.occupantCooldownDays = keepOccCd;
+            nextState.stepFrame            = nextStepFrame;
+            nextState.occupantInstId       = -1.0;
+            nextState.under.isRoad         = false;
+            nextState.under.gx             = cand.gx;
+            nextState.under.gy             = cand.gy;
+            nextState.under.x              = dstX;
+            nextState.under.y              = dstY;
+            nextState.under.depth          = dstDepth;
+            nextState.under.gridVals       = dstGridVals;
             g_WandererSavedUnder[wInt] = std::move(nextState);
+            QueueTileFlash(wTile.tid, *wDef, false);
+            destIntId = wInt;
+            destIsRoad = false;
             dstLabel = "empty";
         } else if (originHasUnder && !cand.hasInst) {
             // Case 2: occupied/road -> empty-land (restore old tile, spawn new o_not_road)
@@ -1416,19 +1510,25 @@ void ProcessDailyWanderers(CInstance* caller) {
                 YYTK::SetInstVar(newTid, "road_scale",   RValue::FromDouble(1.0));
                 YYTK::SetInstVar(newTid, "appear_timer", RValue::FromDouble(0.0));
                 SetOccupancyGridAt(cand.gx, cand.gy, static_cast<double>(wDef->id));
-                QueueTileFlash(newTid, *wDef, false);
 
                 ActiveWanderer nextState{};
-                nextState.wanderCardId   = wDef->id;
-                nextState.hasUnder       = false;
-                nextState.under.isRoad   = false;
-                nextState.under.gx       = cand.gx;
-                nextState.under.gy       = cand.gy;
-                nextState.under.x        = dstX;
-                nextState.under.y        = dstY;
-                nextState.under.depth    = dstDepth;
-                nextState.under.gridVals = dstGridVals;
-                g_WandererSavedUnder[static_cast<int>(newTid)] = std::move(nextState);
+                nextState.wanderCardId         = wDef->id;
+                nextState.hasUnder             = false;
+                nextState.occupantReady        = keepOccReady;
+                nextState.occupantCooldownDays = keepOccCd;
+                nextState.stepFrame            = nextStepFrame;
+                nextState.occupantInstId       = -1.0;
+                nextState.under.isRoad         = false;
+                nextState.under.gx             = cand.gx;
+                nextState.under.gy             = cand.gy;
+                nextState.under.x              = dstX;
+                nextState.under.y              = dstY;
+                nextState.under.depth          = dstDepth;
+                nextState.under.gridVals       = dstGridVals;
+                destIntId = static_cast<int>(newTid);
+                destIsRoad = false;
+                g_WandererSavedUnder[destIntId] = std::move(nextState);
+                QueueTileFlash(newTid, *wDef, false);
             }
             dstLabel = "empty";
         } else if (!originHasUnder && cand.hasInst) {
@@ -1445,10 +1545,16 @@ void ProcessDailyWanderers(CInstance* caller) {
             QueueTileFlash(cand.tile.tid, *wDef, cand.tile.isRoad);
 
             ActiveWanderer nextState{};
-            nextState.wanderCardId = wDef->id;
-            nextState.hasUnder     = true;
-            nextState.under        = dstSaved;
-            g_WandererSavedUnder[static_cast<int>(cand.tile.tid)] = std::move(nextState);
+            nextState.wanderCardId         = wDef->id;
+            nextState.hasUnder             = true;
+            nextState.occupantReady        = keepOccReady;
+            nextState.occupantCooldownDays = keepOccCd;
+            nextState.stepFrame            = nextStepFrame;
+            nextState.occupantInstId       = -1.0;
+            nextState.under                = dstSaved;
+            destIntId = static_cast<int>(cand.tile.tid);
+            destIsRoad = cand.tile.isRoad;
+            g_WandererSavedUnder[destIntId] = std::move(nextState);
             dstLabel = cand.tile.isRoad ? "road" : "land";
             savedRidxLog = dstSaved.roadIndex;
         } else {
@@ -1466,12 +1572,25 @@ void ProcessDailyWanderers(CInstance* caller) {
             QueueTileFlash(cand.tile.tid, *wDef, cand.tile.isRoad);
 
             ActiveWanderer nextState{};
-            nextState.wanderCardId = wDef->id;
-            nextState.hasUnder     = true;
-            nextState.under        = dstSaved;
-            g_WandererSavedUnder[static_cast<int>(cand.tile.tid)] = std::move(nextState);
+            nextState.wanderCardId         = wDef->id;
+            nextState.hasUnder             = true;
+            nextState.occupantReady        = keepOccReady;
+            nextState.occupantCooldownDays = keepOccCd;
+            nextState.stepFrame            = nextStepFrame;
+            nextState.occupantInstId       = -1.0;
+            nextState.under                = dstSaved;
+            destIntId = static_cast<int>(cand.tile.tid);
+            destIsRoad = cand.tile.isRoad;
+            g_WandererSavedUnder[destIntId] = std::move(nextState);
             dstLabel = cand.tile.isRoad ? "road" : "land";
             savedRidxLog = dstSaved.roadIndex;
+        }
+
+        if (destIntId > 0 && wDef->HasWanderOccupant()) {
+            auto destIt = g_WandererSavedUnder.find(destIntId);
+            if (destIt != g_WandererSavedUnder.end()) {
+                SyncWandererOccupantOnTile(destIntId, destIsRoad, *wDef, destIt->second);
+            }
         }
 
         movedAny = true;
@@ -1560,6 +1679,7 @@ bool CheckAndFormMegaFeatures(CInstance* caller) {
             formed = true;
             YYTK::Log(CLR_GOLD, "Formed 3x3 %s at grid (%d, %d) (px %.0f, %.0f) from 9 %s.",
                       megaDef->name.c_str(), bx, by, anchorX, anchorY, srcDef.name.c_str());
+            OnCardTransformedDialogue(megaDef->id);
         }
     }
 
@@ -1576,14 +1696,23 @@ bool CheckAndFormMegaFeatures(CInstance* caller) {
     return formed;
 }
 
-double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile) {
+double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile, bool ignoreSpawnCap) {
     if (roadTileId <= 0.0 || enemyId < 0) return -1.0;
     if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(roadTileId)}).AsDouble() < 0.5) {
         return -1.0;
     }
+    if (!IsRoadTileId(roadTileId)) {
+        YYTK::Log(CLR_YELLOW, "Refused enemy spawn (id=%d) on non-road tile %.0f.", enemyId, roadTileId);
+        return -1.0;
+    }
 
     int firefly = YYTK::GetInstVar(roadTileId, "firefly_effect").AsInt(0);
-    int cap = std::min(std::max(1, maxPerTile), std::max(0, 4 - firefly));
+    double rtx = YYTK::GetInstVar(roadTileId, "x").AsDouble(0.0);
+    double rty = YYTK::GetInstVar(roadTileId, "y").AsDouble(0.0);
+    int rgx = static_cast<int>(lround((rtx - g_BoardGrid.originX) / 25.0));
+    int rgy = static_cast<int>(lround((rty - g_BoardGrid.originY) / 25.0));
+    int customCapRed = ComputeCustomSpawnCapReductionAt(rgx, rgy);
+    int cap = ignoreSpawnCap ? 4 : std::min(std::max(1, maxPerTile), std::max(0, 4 - (firefly + customCapRed)));
     if (cap <= 0) return -1.0;
 
     double enemyList = YYTK::GetInstVar(roadTileId, "enemy_list").AsDouble(-1.0);
@@ -1633,10 +1762,691 @@ double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile) {
             });
         }
     }
+    YYTK::SetInstVar(roadTileId, "has_enemy", RValue::FromDouble(1.0));
 
-    YYTK::Log(CLR_AQUA, "Spawned enemy id=%d (inst=%.0f) on road tile %.0f (slot=%d, cap=%d).",
-              enemyId, eid, roadTileId, curSize, cap);
+    YYTK::Log(CLR_AQUA, "Spawned enemy id=%d (inst=%.0f) on road tile %.0f (slot=%d, cap=%d, ignoreCap=%d).",
+              enemyId, eid, roadTileId, curSize, cap, ignoreSpawnCap ? 1 : 0);
     return eid;
+}
+
+void RemoveMapEnemyFromTile(double roadTileId, double enemyInstId) {
+    if (roadTileId > 0.0 &&
+        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(roadTileId)}).AsDouble() > 0.5) {
+        double enemyList = YYTK::GetInstVar(roadTileId, "enemy_list").AsDouble(-1.0);
+        if (DsListExists(enemyList)) {
+            int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(enemyList)}).AsInt(0);
+            for (int i = sz - 1; i >= 0; --i) {
+                double val = YYTK::CallBuiltin("ds_list_find_value", {
+                    RValue::FromDouble(enemyList),
+                    RValue::FromDouble(static_cast<double>(i))
+                }).AsDouble(-1.0);
+                if (fabs(val - enemyInstId) < 0.5) {
+                    YYTK::CallBuiltin("ds_list_delete", {
+                        RValue::FromDouble(enemyList),
+                        RValue::FromDouble(static_cast<double>(i))
+                    });
+                }
+            }
+            int newSz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(enemyList)}).AsInt(0);
+            for (int i = 0; i < newSz; ++i) {
+                double rem = YYTK::CallBuiltin("ds_list_find_value", {
+                    RValue::FromDouble(enemyList),
+                    RValue::FromDouble(static_cast<double>(i))
+                }).AsDouble(-1.0);
+                if (rem > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(rem)}).AsDouble() > 0.5) {
+                    YYTK::SetInstVar(rem, "target_num", RValue::FromDouble(static_cast<double>(i)));
+                }
+            }
+            if (newSz == 0) {
+                YYTK::SetInstVar(roadTileId, "has_enemy", RValue::FromDouble(0.0));
+            }
+        }
+    }
+    if (enemyInstId > 0.0 &&
+        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(enemyInstId)}).AsDouble() > 0.5) {
+        YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(enemyInstId), RValue::FromBool(false)});
+    }
+}
+
+void SyncWandererOccupantOnTile(int tileIntId, bool isRoad, const CustomCardDef& wDef, ActiveWanderer& aw) {
+    if (!wDef.HasWanderOccupant()) return;
+    double tid = static_cast<double>(tileIntId);
+    if (aw.occupantInstId > 0.0 &&
+        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(aw.occupantInstId)}).AsDouble() < 0.5) {
+        aw.occupantInstId = -1.0;
+    }
+
+    if (isRoad && aw.occupantReady) {
+        if (aw.occupantInstId <= 0.0) {
+            double eList = YYTK::GetInstVar(tid, "enemy_list").AsDouble(-1.0);
+            if (DsListExists(eList)) {
+                int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(eList)}).AsInt(0);
+                for (int i = 0; i < sz; ++i) {
+                    double ev = YYTK::CallBuiltin("ds_list_find_value", {
+                        RValue::FromDouble(eList), RValue::FromDouble(static_cast<double>(i))
+                    }).AsDouble(-1.0);
+                    if (ev > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(ev)}).AsDouble() > 0.5) {
+                        if (YYTK::GetInstVar(ev, "enemy_index").AsInt(-1) == wDef.wanderOccupantEnemyId) {
+                            aw.occupantInstId = ev;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (aw.occupantInstId <= 0.0) {
+                aw.occupantInstId = SpawnEnemyOnRoadTile(tid, wDef.wanderOccupantEnemyId, 4, true);
+            }
+        }
+    } else if ((!isRoad || !aw.occupantReady) && aw.occupantInstId > 0.0) {
+        RemoveMapEnemyFromTile(tid, aw.occupantInstId);
+        aw.occupantInstId = -1.0;
+    }
+}
+
+void DestroyWandererTileAt(double roadTileId, CInstance* caller) {
+    if (roadTileId <= 0.0) return;
+    int tidInt = static_cast<int>(roadTileId);
+    auto it = g_WandererSavedUnder.find(tidInt);
+    if (it == g_WandererSavedUnder.end()) return;
+
+    ActiveWanderer aw = it->second;
+    if (aw.occupantInstId > 0.0) {
+        RemoveMapEnemyFromTile(roadTileId, aw.occupantInstId);
+    }
+    if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(roadTileId)}).AsDouble() > 0.5 && aw.hasUnder) {
+        RestoreTileState(roadTileId, aw.under, aw.under.gx, aw.under.gy);
+        QueueTileFlash(roadTileId, aw.under);
+        YYTK::Log(CLR_GOLD, "Destroyed wandering tile id=%d and restored road_index=%d underneath.",
+                  tidInt, aw.under.roadIndex);
+    }
+    g_WandererSavedUnder.erase(it);
+    SaveWandererStateToDisk();
+    TriggerBoardStatRecalc(caller);
+}
+
+static bool RemoveIdFromDsList(double listId, double targetId) {
+    if (!DsListExists(listId) || targetId <= 0.0) return false;
+    bool removed = false;
+    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+    for (int i = sz - 1; i >= 0; --i) {
+        double v = YYTK::CallBuiltin("ds_list_find_value", {
+            RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(i))
+        }).AsDouble(-1.0);
+        if (fabs(v - targetId) < 0.5) {
+            YYTK::CallBuiltin("ds_list_delete", {
+                RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(i))
+            });
+            removed = true;
+        }
+    }
+    return removed;
+}
+
+static bool EnsureIdInDsList(double listId, double targetId) {
+    if (!DsListExists(listId) || targetId <= 0.0) return false;
+    int idx = YYTK::CallBuiltin("ds_list_find_index", {
+        RValue::FromDouble(listId), RValue::FromDouble(targetId)
+    }).AsInt(-1);
+    if (idx >= 0) return false;
+    YYTK::CallBuiltin("ds_list_add", {
+        RValue::FromDouble(listId), RValue::FromDouble(targetId)
+    });
+    return true;
+}
+
+static void SetBystanderPoseSprite(double instId, int spr) {
+    if (instId <= 0.0 || spr < 0) return;
+    if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(instId)}).AsDouble() < 0.5) return;
+    RValue sv = RValue::FromDouble(static_cast<double>(spr));
+    YYTK::SetInstVar(instId, "idle", sv);
+    YYTK::SetInstVar(instId, "charge", sv);
+    YYTK::SetInstVar(instId, "atack", sv);
+    YYTK::SetInstVar(instId, "hurt", sv);
+    YYTK::SetInstVar(instId, "sprite_index", sv);
+    YYTK::SetInstVar(instId, "image_index", RValue::FromDouble(0.0));
+}
+
+bool IsCoinFlipBystanderHostile() {
+    return g_ActiveCoinFlipBattle.active &&
+           g_ActiveCoinFlipBattle.isHeads &&
+           g_ActiveCoinFlipBattle.enemiesSpawned;
+}
+
+void HideBystanderDuringRangeAllyStep() {
+    if (!g_ActiveCoinFlipBattle.active ||
+        IsCoinFlipBystanderHostile() ||
+        g_ActiveCoinFlipBattle.bystanderInstId <= 0.0 ||
+        g_ActiveCoinFlipBattle.bystanderTempHiddenForArcher) {
+        return;
+    }
+    double fwIdD = static_cast<double>(g_ActiveCoinFlipBattle.fightWinId);
+    if (fwIdD > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(fwIdD)}).AsDouble() > 0.5) {
+        double fwRangeList = YYTK::GetInstVar(fwIdD, "range_enemy_list").AsDouble(-1.0);
+        if (RemoveIdFromDsList(fwRangeList, g_ActiveCoinFlipBattle.bystanderInstId)) {
+            g_ActiveCoinFlipBattle.bystanderTempHiddenForArcher = true;
+            g_ActiveCoinFlipBattle.bystanderTempHiddenListId = fwRangeList;
+        }
+    }
+}
+
+void RestoreBystanderAfterRangeAllyStep() {
+    if (!g_ActiveCoinFlipBattle.bystanderTempHiddenForArcher) {
+        return;
+    }
+    g_ActiveCoinFlipBattle.bystanderTempHiddenForArcher = false;
+    double bId = g_ActiveCoinFlipBattle.bystanderInstId;
+    if (bId > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(bId)}).AsDouble() > 0.5) {
+        EnsureIdInDsList(g_ActiveCoinFlipBattle.bystanderTempHiddenListId, bId);
+    }
+    g_ActiveCoinFlipBattle.bystanderTempHiddenListId = -1.0;
+}
+
+void TriggerBystanderDeathOnHeadsKill() {
+    if (!g_ActiveCoinFlipBattle.active || !g_ActiveCoinFlipBattle.isHeads || g_ActiveCoinFlipBattle.bystanderDying) {
+        return;
+    }
+    const CustomEnemyDef* croneDef = FindCustomEnemy(g_ActiveCoinFlipBattle.triggerEnemyId);
+    double bId = g_ActiveCoinFlipBattle.bystanderInstId;
+    if (croneDef && croneDef->deathSpr >= 0 && bId > 0.0 &&
+        YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(bId)}).AsDouble() > 0.5 &&
+        YYTK::GetInstVar(bId, "hp").AsDouble(0.0) > 0.0) {
+        RValue dv = RValue::FromDouble(static_cast<double>(croneDef->deathSpr));
+        YYTK::SetInstVar(bId, "idle", dv);
+        YYTK::SetInstVar(bId, "die", dv);
+        YYTK::SetInstVar(bId, "sprite_index", dv);
+        YYTK::SetInstVar(bId, "image_index", RValue::FromDouble(0.0));
+        YYTK::SetInstVar(bId, "image_speed", RValue::FromDouble(1.0));
+        g_ActiveCoinFlipBattle.bystanderDying = true;
+    }
+}
+
+void ResetActiveCoinFlipBattle() {
+    g_ActiveCoinFlipBattle = ActiveCoinFlipBattle{};
+}
+
+void OnBattleStartCoinFlip(CInstance* fightWin) {
+    if (!fightWin) return;
+    int fwId = ::GetInstanceId(fightWin);
+    if (fwId <= 0) return;
+    if (g_ActiveCoinFlipBattle.active && g_ActiveCoinFlipBattle.fightWinId == fwId) return;
+
+    double triggerFeId = -1.0;
+    CustomEnemyDef* triggerDef = nullptr;
+    int feCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+    for (int i = 0; i < feCnt; ++i) {
+        double feId = YYTK::CallBuiltin("instance_find", {
+            RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+            RValue::FromDouble(static_cast<double>(i))
+        }).AsDouble(-1.0);
+        if (feId <= 0.0) continue;
+        // In GameMaker, o_fight_range_enemy (205) inherits from o_fight_enemy (204)
+        if (YYTK::GetInstVar(feId, "object_index").AsInt(-1) != OBJ_O_FIGHT_ENEMY) continue;
+        int enemyId = YYTK::GetInstVar(feId, "enemy").AsInt(-1);
+        CustomEnemyDef* edef = FindCustomEnemy(enemyId);
+        if (edef && edef->HasCoinFlipEncounter()) {
+            triggerFeId = feId;
+            triggerDef = edef;
+            break;
+        }
+    }
+    if (!triggerDef || triggerFeId <= 0.0) return;
+
+    double roadTileId = YYTK::GetInstVar(fightWin, "target_tile").AsDouble(-1.0);
+    double circle = std::max(1.0, YYTK::GetGlobalVar("circle_num").AsDouble(1.0));
+
+    // Spawn the bystander in Loop Hero's untargetable 3rd/range row
+    double bystanderInstId = -1.0;
+    if (OrigRangeEnemyCreate) {
+        RValue a0 = RValue::FromDouble(static_cast<double>(triggerDef->id));
+        RValue a1 = RValue::FromDouble(circle);
+        RValue a2 = RValue::FromDouble(0.0);
+        RValue* argv[3] = {&a0, &a1, &a2};
+        RValue res;
+        OrigRangeEnemyCreate(fightWin, fightWin, &res, 3, argv);
+        int rngCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_RANGE_ENEMY))}).AsInt(0);
+        for (int ri = rngCnt - 1; ri >= 0; --ri) {
+            double rid = YYTK::CallBuiltin("instance_find", {
+                RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_RANGE_ENEMY)),
+                RValue::FromDouble(static_cast<double>(ri))
+            }).AsDouble(-1.0);
+            if (rid > 0.0 && YYTK::GetInstVar(rid, "enemy").AsInt(-1) == triggerDef->id) {
+                bystanderInstId = rid;
+                break;
+            }
+        }
+        YYTK::Log(CLR_AQUA, "[CoinFlip] Spawned bystander '%s' (id=%d, inst=%.0f) in range row.",
+                  triggerDef->name.c_str(), triggerDef->id, bystanderInstId);
+    }
+
+    // Remove the temporary melee trigger instance and clear its melee slot
+    double fwEnemyList = YYTK::GetInstVar(fightWin, "enemy_list").AsDouble(-1.0);
+    if (DsListExists(fwEnemyList)) {
+        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(fwEnemyList)}).AsInt(0);
+        for (int i = sz - 1; i >= 0; --i) {
+            double v = YYTK::CallBuiltin("ds_list_find_value", {
+                RValue::FromDouble(fwEnemyList), RValue::FromDouble(static_cast<double>(i))
+            }).AsDouble(-1.0);
+            if (fabs(v - triggerFeId) < 0.5) {
+                YYTK::CallBuiltin("ds_list_delete", {
+                    RValue::FromDouble(fwEnemyList), RValue::FromDouble(static_cast<double>(i))
+                });
+            }
+        }
+    }
+
+    double slotList = YYTK::GetInstVar(fightWin, "enemy_melee_slotlist").AsDouble(-1.0);
+    if (DsListExists(slotList)) {
+        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(slotList)}).AsInt(0);
+        double emptySentinel = -4.0;
+        for (int i = 0; i < sz; ++i) {
+            double sv = YYTK::CallBuiltin("ds_list_find_value", {
+                RValue::FromDouble(slotList), RValue::FromDouble(static_cast<double>(i))
+            }).AsDouble(-4.0);
+            if (sv <= 0.0) {
+                emptySentinel = sv;
+                break;
+            }
+        }
+        for (int i = 0; i < sz; ++i) {
+            double sv = YYTK::CallBuiltin("ds_list_find_value", {
+                RValue::FromDouble(slotList), RValue::FromDouble(static_cast<double>(i))
+            }).AsDouble(-4.0);
+            if (fabs(sv - triggerFeId) < 0.5) {
+                YYTK::CallBuiltin("ds_list_replace", {
+                    RValue::FromDouble(slotList),
+                    RValue::FromDouble(static_cast<double>(i)),
+                    RValue::FromDouble(emptySentinel)
+                });
+            }
+        }
+    }
+
+    // Remove any o_fight_buffs attached to the temporary melee trigger before destroying it
+    int buffCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_BUFFS))}).AsInt(0);
+    for (int bi = buffCnt - 1; bi >= 0; --bi) {
+        double bid = YYTK::CallBuiltin("instance_find", {
+            RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_BUFFS)),
+            RValue::FromDouble(static_cast<double>(bi))
+        }).AsDouble(-1.0);
+        if (bid <= 0.0) continue;
+        double btarg = YYTK::GetInstVar(bid, "targ").AsDouble(-1.0);
+        if (fabs(btarg - triggerFeId) < 0.5) {
+            YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(bid), RValue::FromBool(false)});
+        }
+    }
+
+    if (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(triggerFeId)}).AsDouble() > 0.5) {
+        YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(triggerFeId), RValue::FromBool(false)});
+    }
+    YYTK::Log(CLR_AQUA, "[CoinFlip] Removed temp trigger o_fight_enemy id=%.0f.", triggerFeId);
+
+    // Mark bystander as encountered for Bestiary unlock
+    if (triggerDef->encycloUnlockOnEncounter && !triggerDef->encounteredEver) {
+        triggerDef->encounteredEver = true;
+        if (!g_AutoTestBlockDiskWrites) {
+            SaveConfig();
+        }
+    }
+
+    const CoinFlipEncounterSpec& cf = triggerDef->coinFlip;
+    CustomDialogueDef* firstH = FindCustomDialogueByKey(cf.firstHeadsDialogKey, triggerDef->packId);
+    CustomDialogueDef* firstT = FindCustomDialogueByKey(cf.firstTailsDialogKey, triggerDef->packId);
+    CustomDialogueDef* repH   = FindCustomDialogueByKey(cf.repeatHeadsDialogKey, triggerDef->packId);
+    CustomDialogueDef* repT   = FindCustomDialogueByKey(cf.repeatTailsDialogKey, triggerDef->packId);
+
+    bool isFirst = !((firstH && firstH->seen) || (firstT && firstT->seen));
+    bool isHeads = false;
+    if (g_AutoTestForceCoinFlip == 1) {
+        isHeads = true;
+    } else if (g_AutoTestForceCoinFlip == 0) {
+        isHeads = false;
+    } else {
+        std::uniform_real_distribution<double> roll01(0.0, 1.0);
+        isHeads = (roll01(g_WanderRng) < cf.headsChance);
+    }
+
+    CustomDialogueDef* chosen = nullptr;
+    if (isFirst) {
+        if (cf.skipRepeatDialogue) {
+            chosen = isHeads ? firstH : firstT;
+        } else {
+            chosen = isHeads ? (firstH ? firstH : repH) : (firstT ? firstT : repT);
+        }
+    } else if (!cf.skipRepeatDialogue) {
+        chosen = isHeads ? repH : repT;
+    }
+
+    int curChapter = std::max(1, std::min(4, YYTK::GetGlobalVar("difficulty").AsInt(0) + 1));
+    double altChance = (curChapter >= 4 && cf.tailsAltChanceCh4 >= 0.0) ? cf.tailsAltChanceCh4 : cf.tailsAltChance;
+
+    g_ActiveCoinFlipBattle = ActiveCoinFlipBattle{};
+    g_ActiveCoinFlipBattle.active            = true;
+    g_ActiveCoinFlipBattle.fightWinId        = fwId;
+    g_ActiveCoinFlipBattle.roadTileId        = roadTileId;
+    g_ActiveCoinFlipBattle.triggerEnemyId    = triggerDef->id;
+    g_ActiveCoinFlipBattle.sourceCardId      = cf.headsDestroyTileCardId;
+    g_ActiveCoinFlipBattle.isHeads           = isHeads;
+    g_ActiveCoinFlipBattle.headsEnemyId      = cf.headsEnemyId;
+    g_ActiveCoinFlipBattle.tailsEnemyId      = cf.tailsEnemyId;
+    g_ActiveCoinFlipBattle.tailsCount        = cf.tailsCount;
+    g_ActiveCoinFlipBattle.tailsAltEnemyId   = cf.tailsAltEnemyId;
+    g_ActiveCoinFlipBattle.tailsAltChance    = altChance;
+    g_ActiveCoinFlipBattle.afterFirstDialogKey = cf.afterFirstDialogKey;
+    g_ActiveCoinFlipBattle.bystanderInstId   = bystanderInstId;
+    g_ActiveCoinFlipBattle.bystanderHoistSpr = cf.bystanderHoistSpr;
+    g_ActiveCoinFlipBattle.bystanderHeadsSpr = cf.bystanderHeadsSpr;
+    g_ActiveCoinFlipBattle.bystanderTailsSpr = cf.bystanderTailsSpr;
+    g_ActiveCoinFlipBattle.flipIdleFrames    = cf.flipIdleFrames;
+    g_ActiveCoinFlipBattle.flipHoistFrames   = cf.flipHoistFrames;
+    g_ActiveCoinFlipBattle.flipRevealFrames  = cf.flipRevealFrames;
+
+    // Keep bystander inside range_enemy_list so o_fight_window always draws the right-side stone panel
+    // and cleans her up on close; hooks temporarily hide her only during o_fight_range_ally_Step_0.
+    if (bystanderInstId > 0.0) {
+        double fwRangeList = YYTK::GetInstVar(fightWin, "range_enemy_list").AsDouble(-1.0);
+        bool inRangeList = DsListExists(fwRangeList) &&
+                           (YYTK::CallBuiltin("ds_list_find_index", {
+                               RValue::FromDouble(fwRangeList), RValue::FromDouble(bystanderInstId)
+                           }).AsInt(-1) >= 0);
+        int rangeAllyCnt = YYTK::CallBuiltin("instance_number", {
+            RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_RANGE_ALLY))
+        }).AsInt(0);
+        YYTK::Log(CLR_AQUA, "[CoinFlip] Bystander protection init: inst=%.0f inRangeList=%d rangeAllies=%d",
+                  bystanderInstId,
+                  inRangeList ? 1 : 0,
+                  rangeAllyCnt);
+    }
+
+    // Prevent the battle window from auto-closing while melee slots are temporarily empty during dialogue/flip
+    YYTK::SetInstVar(fightWin, "noclose", RValue::FromDouble(1.0));
+
+    YYTK::Log(CLR_GOLD, "[CoinFlip] Encounter started: trigger=%s (%d), tile=%.0f, first=%d, result=%s, dlg=%s",
+              triggerDef->key.c_str(), triggerDef->id, roadTileId,
+              isFirst ? 1 : 0, isHeads ? "HEADS" : "TAILS",
+              chosen ? chosen->dialogId.c_str() : "<in_battle_flip>");
+
+    if (chosen) {
+        g_ActiveCoinFlipBattle.pendingDialogId = chosen->dialogId;
+        if (LaunchCustomDialogueNow(*chosen)) {
+            g_ActiveCoinFlipBattle.waitingForDialogToClose = true;
+        } else {
+            QueueCustomDialogue(chosen->dialogId, 1);
+            g_ActiveCoinFlipBattle.waitingForDialogToOpen = true;
+            g_ActiveCoinFlipBattle.waitOpenFrames = 0;
+        }
+    } else {
+        g_ActiveCoinFlipBattle.flipPhase = 1;
+        g_ActiveCoinFlipBattle.flipPhaseFrames = 0;
+    }
+}
+
+void TickActiveCoinFlipBattle(CInstance* caller) {
+    if (!g_ActiveCoinFlipBattle.active) return;
+
+    double fwIdD = static_cast<double>(g_ActiveCoinFlipBattle.fightWinId);
+    bool fwExists = (fwIdD > 0.0) &&
+                    (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(fwIdD)}).AsDouble() > 0.5);
+
+    if (!fwExists) {
+        bool heroAlive = (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0) &&
+                         (YYTK::GetGlobalVar("HP").AsDouble(0.0) > 0.0);
+        double tileId = g_ActiveCoinFlipBattle.roadTileId;
+        int tileInt = static_cast<int>(tileId);
+
+        bool wonOutcome = false;
+        if (g_ActiveCoinFlipBattle.isHeads && g_ActiveCoinFlipBattle.headsEnemyKilled) {
+            wonOutcome = true;
+            YYTK::Log(CLR_GOLD, "[CoinFlip] Heads victory! Destroying wandering tile %.0f.", tileId);
+            DestroyWandererTileAt(tileId, caller);
+        } else if (!g_ActiveCoinFlipBattle.isHeads &&
+                   g_ActiveCoinFlipBattle.enemiesSpawned &&
+                   heroAlive &&
+                   g_ActiveCoinFlipBattle.lastAliveEnemyCount == 0) {
+            wonOutcome = true;
+            auto it = g_WandererSavedUnder.find(tileInt);
+            if (it != g_WandererSavedUnder.end()) {
+                const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
+                int cdDays = (wDef && wDef->wanderOccupantReplenishDays > 0) ? wDef->wanderOccupantReplenishDays : 4;
+                if (it->second.occupantInstId > 0.0) {
+                    RemoveMapEnemyFromTile(tileId, it->second.occupantInstId);
+                    it->second.occupantInstId = -1.0;
+                }
+                it->second.occupantReady = false;
+                it->second.occupantCooldownDays = cdDays;
+                SaveWandererStateToDisk();
+                YYTK::Log(CLR_GOLD, "[CoinFlip] Tails victory! Tile %.0f survives; occupant on %d-day cooldown.",
+                          tileId, cdDays);
+            }
+        } else {
+            auto it = g_WandererSavedUnder.find(tileInt);
+            if (it != g_WandererSavedUnder.end()) {
+                const CustomCardDef* wDef = FindCustomCard(it->second.wanderCardId);
+                if (wDef && wDef->HasWanderOccupant() && IsRoadTileId(tileId) && it->second.occupantReady) {
+                    SyncWandererOccupantOnTile(tileInt, true, *wDef, it->second);
+                }
+            }
+            YYTK::Log(CLR_AQUA, "[CoinFlip] Battle ended without clearing outcome (retreat/defeat); tile %.0f unchanged.", tileId);
+        }
+
+        if (wonOutcome && !g_ActiveCoinFlipBattle.afterFirstDialogKey.empty()) {
+            const CustomEnemyDef* trigDef = FindCustomEnemy(g_ActiveCoinFlipBattle.triggerEnemyId);
+            CustomDialogueDef* afterDlg = FindCustomDialogueByKey(
+                g_ActiveCoinFlipBattle.afterFirstDialogKey,
+                trigDef ? trigDef->packId : ""
+            );
+            if (afterDlg && !afterDlg->seen) {
+                QueueCustomDialogue(afterDlg->dialogId, 6);
+                YYTK::Log(CLR_GOLD, "[CoinFlip] Queued shared post-encounter dialogue '%s' (%s).",
+                          afterDlg->key.c_str(), afterDlg->dialogId.c_str());
+            }
+        }
+
+        g_ActiveCoinFlipBattle.bystanderTempHiddenForArcher = false;
+        ResetActiveCoinFlipBattle();
+        return;
+    }
+
+    int dlgCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0);
+    if (g_ActiveCoinFlipBattle.waitingForDialogToOpen) {
+        if (dlgCnt > 0) {
+            g_ActiveCoinFlipBattle.waitingForDialogToOpen = false;
+            g_ActiveCoinFlipBattle.waitingForDialogToClose = true;
+        } else if (++g_ActiveCoinFlipBattle.waitOpenFrames > 15) {
+            g_ActiveCoinFlipBattle.waitingForDialogToOpen = false;
+        }
+    }
+    if (g_ActiveCoinFlipBattle.waitingForDialogToClose) {
+        if (dlgCnt == 0) {
+            g_ActiveCoinFlipBattle.waitingForDialogToClose = false;
+        }
+    }
+
+    // Advance the 3-beat in-battle plate flip when repeat dialogue is skipped
+    if (g_ActiveCoinFlipBattle.flipPhase > 0 && g_ActiveCoinFlipBattle.flipPhase < 4) {
+        bool paused = (YYTK::GetGlobalVar("menu_open").AsDouble(0.0) >= 0.5) ||
+                      (!g_AutoTestActive && YYTK::GetGlobalVar("fight_pause").AsDouble(0.0) >= 0.5);
+        if (!paused) {
+            ++g_ActiveCoinFlipBattle.flipPhaseFrames;
+            if (g_ActiveCoinFlipBattle.flipPhase == 1 &&
+                g_ActiveCoinFlipBattle.flipPhaseFrames >= g_ActiveCoinFlipBattle.flipIdleFrames) {
+                SetBystanderPoseSprite(g_ActiveCoinFlipBattle.bystanderInstId, g_ActiveCoinFlipBattle.bystanderHoistSpr);
+                g_ActiveCoinFlipBattle.flipPhase = 2;
+                g_ActiveCoinFlipBattle.flipPhaseFrames = 0;
+            } else if (g_ActiveCoinFlipBattle.flipPhase == 2 &&
+                       g_ActiveCoinFlipBattle.flipPhaseFrames >= g_ActiveCoinFlipBattle.flipHoistFrames) {
+                int revealSpr = g_ActiveCoinFlipBattle.isHeads
+                                    ? g_ActiveCoinFlipBattle.bystanderHeadsSpr
+                                    : g_ActiveCoinFlipBattle.bystanderTailsSpr;
+                SetBystanderPoseSprite(g_ActiveCoinFlipBattle.bystanderInstId, revealSpr);
+                g_ActiveCoinFlipBattle.flipPhase = 3;
+                g_ActiveCoinFlipBattle.flipPhaseFrames = 0;
+            } else if (g_ActiveCoinFlipBattle.flipPhase == 3 &&
+                       g_ActiveCoinFlipBattle.flipPhaseFrames >= g_ActiveCoinFlipBattle.flipRevealFrames) {
+                g_ActiveCoinFlipBattle.flipPhase = 4;
+            }
+        }
+    }
+
+    if (!g_ActiveCoinFlipBattle.waitingForDialogToOpen &&
+        !g_ActiveCoinFlipBattle.waitingForDialogToClose &&
+        (g_ActiveCoinFlipBattle.flipPhase == 0 || g_ActiveCoinFlipBattle.flipPhase >= 4) &&
+        !g_ActiveCoinFlipBattle.enemiesSpawned &&
+        OrigEnemySummon) {
+        if (g_ActiveCoinFlipBattle.flipPhase == 0) {
+            int revealSpr = g_ActiveCoinFlipBattle.isHeads
+                                ? g_ActiveCoinFlipBattle.bystanderHeadsSpr
+                                : g_ActiveCoinFlipBattle.bystanderTailsSpr;
+            SetBystanderPoseSprite(g_ActiveCoinFlipBattle.bystanderInstId, revealSpr);
+        }
+        g_ActiveCoinFlipBattle.enemiesSpawned = true;
+
+        CInstance* fightWin = caller ? caller : YYTK::GlobalInst();
+        double ttId = g_ActiveCoinFlipBattle.roadTileId;
+        bool ttAlive = (ttId > 0.0) &&
+                       (YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(ttId)}).AsDouble() > 0.5);
+        double tileLight   = ttAlive ? YYTK::GetInstVar(ttId, "lighthouse_effect").AsDouble(0.0) : 0.0;
+        double tileVamp    = ttAlive ? YYTK::GetInstVar(ttId, "vampires_effect").AsDouble(0.0)   : 0.0;
+        double tileGhost   = ttAlive ? YYTK::GetInstVar(ttId, "ghost_effect").AsDouble(0.0)      : 0.0;
+        double tileFirefly = ttAlive ? YYTK::GetInstVar(ttId, "firefly_effect").AsDouble(0.0)    : 0.0;
+        double circleLvl   = std::max(1.0, YYTK::GetGlobalVar("circle_num").AsDouble(1.0));
+
+        auto savedLight = YYTK::GetInstVar(fwIdD, "light");
+        auto savedVamp  = YYTK::GetInstVar(fwIdD, "vamp");
+        auto savedGhost = YYTK::GetInstVar(fwIdD, "ghost");
+        auto savedLvl   = YYTK::GetInstVar(fwIdD, "lvl");
+        YYTK::SetInstVar(fwIdD, "light", RValue::FromDouble(tileLight > 0.5 ? 1.0 : 0.0));
+        YYTK::SetInstVar(fwIdD, "vamp",  RValue::FromDouble(tileVamp  > 0.5 ? 1.0 : 0.0));
+        YYTK::SetInstVar(fwIdD, "ghost", RValue::FromDouble(tileGhost > 0.5 ? 1.0 : 0.0));
+        YYTK::SetInstVar(fwIdD, "lvl",   RValue::FromDouble(circleLvl));
+
+        auto countMeleeFightEnemies = []() -> int {
+            int total = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+            int melee = 0;
+            for (int i = 0; i < total; ++i) {
+                double fid = YYTK::CallBuiltin("instance_find", {
+                    RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+                    RValue::FromDouble(static_cast<double>(i))
+                }).AsDouble(-1.0);
+                if (fid > 0.0 && YYTK::GetInstVar(fid, "object_index").AsInt(-1) == OBJ_O_FIGHT_ENEMY) {
+                    ++melee;
+                }
+            }
+            return melee;
+        };
+
+        auto summonOne = [&](int eid) {
+            if (countMeleeFightEnemies() >= 5) return;
+            int preCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+            std::unordered_set<int> preIds;
+            for (int i = 0; i < preCnt; ++i) {
+                double fid = YYTK::CallBuiltin("instance_find", {
+                    RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+                    RValue::FromDouble(static_cast<double>(i))
+                }).AsDouble(-1.0);
+                if (fid > 0.0) preIds.insert(static_cast<int>(fid));
+            }
+
+            RValue arg0 = RValue::FromDouble(static_cast<double>(eid));
+            RValue* argPtr = &arg0;
+            RValue res;
+            OrigEnemySummon(fightWin, fightWin, &res, 1, &argPtr);
+
+            int afterCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+            for (int i = 0; i < afterCnt; ++i) {
+                double fid = YYTK::CallBuiltin("instance_find", {
+                    RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+                    RValue::FromDouble(static_cast<double>(i))
+                }).AsDouble(-1.0);
+                if (fid <= 0.0 || preIds.find(static_cast<int>(fid)) != preIds.end()) continue;
+                if (YYTK::GetInstVar(fid, "object_index").AsInt(-1) != OBJ_O_FIGHT_ENEMY) continue;
+                YYTK::SetInstVar(fid, "light",   RValue::FromDouble(tileLight > 0.5 ? 1.0 : 0.0));
+                YYTK::SetInstVar(fid, "vamp",    RValue::FromDouble(tileVamp  > 0.5 ? 1.0 : 0.0));
+                YYTK::SetInstVar(fid, "ghost",   RValue::FromDouble(tileGhost > 0.5 ? 1.0 : 0.0));
+                YYTK::SetInstVar(fid, "firefly", RValue::FromDouble(tileFirefly));
+                YYTK::SetInstVar(fid, "lvl",     RValue::FromDouble(circleLvl));
+                YYTK::SetInstVar(fid, "orig",    RValue::FromDouble(0.0));
+                if (const CustomEnemyDef* cdef = FindCustomEnemy(eid)) {
+                    YYTK::SetInstVar(fid, "txt_name", YYTK::MakeString(cdef->name.c_str()));
+                    if (cdef->centerWhenSolo && countMeleeFightEnemies() == 1) {
+                        double fwX = YYTK::GetInstVar(fwIdD, "x").AsDouble(112.0);
+                        double fwY = YYTK::GetInstVar(fwIdD, "y").AsDouble(48.0);
+                        YYTK::SetInstVar(fid, "x",      RValue::FromDouble(fwX + 186.0));
+                        YYTK::SetInstVar(fid, "xstart", RValue::FromDouble(fwX + 186.0));
+                        YYTK::SetInstVar(fid, "y",      RValue::FromDouble(fwY + 124.0));
+                        YYTK::SetInstVar(fid, "ystart", RValue::FromDouble(fwY + 124.0));
+                    }
+                }
+            }
+        };
+
+        if (g_ActiveCoinFlipBattle.isHeads) {
+            summonOne(g_ActiveCoinFlipBattle.headsEnemyId);
+            YYTK::Log(CLR_GOLD, "[CoinFlip] Summoned HEADS enemy id=%d.", g_ActiveCoinFlipBattle.headsEnemyId);
+        } else {
+            std::uniform_real_distribution<double> roll01(0.0, 1.0);
+            int spawned = 0;
+            for (int i = 0; i < g_ActiveCoinFlipBattle.tailsCount; ++i) {
+                if (countMeleeFightEnemies() >= 5) break;
+                bool isAlt = (g_ActiveCoinFlipBattle.tailsAltEnemyId >= 0) &&
+                             (g_ActiveCoinFlipBattle.tailsAltChance > 0.0) &&
+                             (roll01(g_WanderRng) < g_ActiveCoinFlipBattle.tailsAltChance);
+                summonOne(isAlt ? g_ActiveCoinFlipBattle.tailsAltEnemyId : g_ActiveCoinFlipBattle.tailsEnemyId);
+                ++spawned;
+            }
+            YYTK::Log(CLR_GOLD, "[CoinFlip] Summoned %d TAILS chest/mimic enemy(ies).", spawned);
+        }
+
+        YYTK::SetInstVar(fwIdD, "light", savedLight);
+        YYTK::SetInstVar(fwIdD, "vamp",  savedVamp);
+        YYTK::SetInstVar(fwIdD, "ghost", savedGhost);
+        YYTK::SetInstVar(fwIdD, "lvl",   savedLvl);
+        YYTK::SetInstVar(fwIdD, "noclose", RValue::FromDouble(0.0));
+    }
+
+    if (g_ActiveCoinFlipBattle.isHeads &&
+        g_ActiveCoinFlipBattle.enemiesSpawned &&
+        !g_ActiveCoinFlipBattle.bystanderMadeHostile) {
+        g_ActiveCoinFlipBattle.bystanderMadeHostile = true;
+        RestoreBystanderAfterRangeAllyStep();
+        double bId = g_ActiveCoinFlipBattle.bystanderInstId;
+        if (bId > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(bId)}).AsDouble() > 0.5) {
+            if (const CustomEnemyDef* croneDef = FindCustomEnemy(g_ActiveCoinFlipBattle.triggerEnemyId);
+                croneDef && croneDef->deathSpr >= 0) {
+                YYTK::SetInstVar(bId, "die", RValue::FromDouble(static_cast<double>(croneDef->deathSpr)));
+            }
+        }
+        YYTK::Log(CLR_AQUA, "[CoinFlip] Bystander is now hostile and targetable by Watchtower archers.");
+    }
+
+    if (g_ActiveCoinFlipBattle.bystanderDying) {
+        double bId = g_ActiveCoinFlipBattle.bystanderInstId;
+        if (bId > 0.0 && YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(bId)}).AsDouble() > 0.5) {
+            double imgIdx = YYTK::GetInstVar(bId, "image_index").AsDouble(0.0);
+            if (imgIdx >= 4.0) {
+                YYTK::SetInstVar(bId, "image_index", RValue::FromDouble(4.0));
+                YYTK::SetInstVar(bId, "image_speed", RValue::FromDouble(0.0));
+            }
+        }
+    }
+
+    if (g_ActiveCoinFlipBattle.enemiesSpawned) {
+        int alive = 0;
+        int feCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+        for (int i = 0; i < feCnt; ++i) {
+            double fid = YYTK::CallBuiltin("instance_find", {
+                RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+                RValue::FromDouble(static_cast<double>(i))
+            }).AsDouble(-1.0);
+            if (fid <= 0.0) continue;
+            // Exclude inherited o_fight_range_enemy bystander instances from alive melee count
+            if (YYTK::GetInstVar(fid, "object_index").AsInt(-1) != OBJ_O_FIGHT_ENEMY) continue;
+            double fhp = YYTK::GetInstVar(fid, "hp").AsDouble(0.0);
+            if (fhp > 0.0) {
+                ++alive;
+            }
+        }
+        g_ActiveCoinFlipBattle.lastAliveEnemyCount = alive;
+    }
 }
 
 int TriggerOnPlaceEnemySpawn(double tileId, const CustomCardDef& def) {
@@ -1664,7 +2474,8 @@ int TriggerOnPlaceEnemySpawn(double tileId, const CustomCardDef& def) {
         if (dist != 1) continue;
 
         int firefly = YYTK::GetInstVar(rt.tid, "firefly_effect").AsInt(0);
-        int cap = std::min(std::max(1, def.spawnMaxPerTile), std::max(0, 4 - firefly));
+        int customCapRed = ComputeCustomSpawnCapReductionAt(rt.gx, rt.gy);
+        int cap = std::min(std::max(1, def.spawnMaxPerTile), std::max(0, 4 - (firefly + customCapRed)));
         if (cap <= 0) continue;
 
         double enemyList = YYTK::GetInstVar(rt.tid, "enemy_list").AsDouble(-1.0);
@@ -1710,6 +2521,660 @@ void ProcessDailyEnemySpawners() {
             }
         }
     }
+}
+
+int ComputeAnimatedTileFrame(const CustomCardDef& def, int tileInstId) {
+    if (!def.HasAnimatedLand()) return 0;
+    if (def.landAnimOnWander) {
+        if (tileInstId > 0) {
+            auto it = g_WandererSavedUnder.find(tileInstId);
+            if (it != g_WandererSavedUnder.end()) {
+                int f = it->second.stepFrame % def.landFrames;
+                return (f < 0) ? (f + def.landFrames) : f;
+            }
+        }
+        return 0;
+    }
+    double fps = (def.landFps > 0.1) ? def.landFps : 0.1;
+    int idx = static_cast<int>(floor(g_AnimTileElapsedSec * fps)) % def.landFrames;
+    return (idx < 0) ? (idx + def.landFrames) : idx;
+}
+
+bool TriggerResourceDrop(CInstance* caller, const ResourceDropSpec& spec, double wx, double wy) {
+    if (!OrigResourceGet || !spec.IsValid()) return false;
+    CInstance* targetInst = caller ? caller : YYTK::GlobalInst();
+    if (!targetInst) return false;
+
+    if (spec.chance < 1.0) {
+        std::uniform_real_distribution<double> roll01(0.0, 1.0);
+        if (roll01(g_WanderRng) >= spec.chance) {
+            return false;
+        }
+    }
+
+    RValue arg0 = !spec.resPool.empty()
+                      ? YYTK::MakeString(spec.resPool.c_str())
+                      : RValue::FromDouble(static_cast<double>(spec.resId));
+    RValue arg1 = RValue::FromDouble(static_cast<double>(spec.amount));
+    RValue arg2 = RValue::FromDouble(wx);
+    RValue arg3 = RValue::FromDouble(wy);
+    RValue* argPtrs[4] = {&arg0, &arg1, &arg2, &arg3};
+    RValue res;
+    OrigResourceGet(targetInst, targetInst, &res, 4, argPtrs);
+
+    if (!spec.resPool.empty()) {
+        YYTK::Log(CLR_AQUA, "Resource drop: +%d '%s' at (%.0f, %.0f).", spec.amount, spec.resPool.c_str(), wx, wy);
+    } else {
+        YYTK::Log(CLR_AQUA, "Resource drop: +%d resId=%d at (%.0f, %.0f).", spec.amount, spec.resId, wx, wy);
+    }
+    return true;
+}
+
+void ProcessResourceDropsForTile(CInstance* caller, double tid, const CustomCardDef& def, ResourceTrigger trigger) {
+    if (tid <= 0.0 || def.resourceDrops.empty()) return;
+    double tx = YYTK::GetInstVar(tid, "x").AsDouble(0.0);
+    double ty = YYTK::GetInstVar(tid, "y").AsDouble(0.0);
+    for (const auto& spec : def.resourceDrops) {
+        if (spec.trigger != trigger) continue;
+        TriggerResourceDrop(caller, spec, tx + 12.0, ty + 12.0);
+    }
+}
+
+void ProcessDailyResourceDrops(CInstance* caller) {
+    bool anyDaily = false;
+    for (const auto& def : g_CustomCards) {
+        for (const auto& spec : def.resourceDrops) {
+            if (spec.trigger == ResourceTrigger::Daily && spec.IsValid()) {
+                anyDaily = true;
+                break;
+            }
+        }
+        if (anyDaily) break;
+    }
+    if (!anyDaily) return;
+
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    for (const auto& t : tiles) {
+        const CustomCardDef* def = FindCustomCard(t.ridx);
+        if (!def || def->resourceDrops.empty()) continue;
+        if (def->HasMegaSprites() && t.state != 4) continue;
+
+        bool hasDaily = false;
+        for (const auto& spec : def->resourceDrops) {
+            if (spec.trigger == ResourceTrigger::Daily && spec.IsValid()) {
+                hasDaily = true;
+                break;
+            }
+        }
+        if (!hasDaily) continue;
+
+        int tidKey = static_cast<int>(t.tid);
+        int cnt = ++g_DailyResourceDayCounter[tidKey];
+        for (const auto& spec : def->resourceDrops) {
+            if (spec.trigger != ResourceTrigger::Daily || !spec.IsValid()) continue;
+            if ((cnt % std::max(1, spec.intervalDays)) == 0) {
+                TriggerResourceDrop(caller, spec, t.x + 12.0, t.y + 12.0);
+            }
+        }
+    }
+}
+
+void ProcessOnLoopCompleted(CInstance* caller) {
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    double totalLoopHeal = 0.0;
+
+    for (const auto& t : tiles) {
+        const CustomCardDef* def = FindCustomCard(t.ridx);
+        if (!def) continue;
+        if (def->HasMegaSprites() && t.state != 4) continue;
+
+        for (const auto& spec : def->resourceDrops) {
+            if (spec.trigger == ResourceTrigger::OnLoop && spec.IsValid()) {
+                TriggerResourceDrop(caller, spec, t.x + 12.0, t.y + 12.0);
+            }
+        }
+        if (def->effLoopHeal > 0.0) {
+            totalLoopHeal += def->effLoopHeal;
+        }
+    }
+
+    if (totalLoopHeal > 0.0) {
+        TriggerQuickHeal(caller, totalLoopHeal);
+        YYTK::Log(CLR_AQUA, "Custom loop completion heal: +%.0f HP.", totalLoopHeal);
+    }
+}
+
+bool ProcessAdjacencyTransforms(CInstance* caller) {
+    bool anyRule = false;
+    for (const auto& def : g_CustomCards) {
+        if (!def.adjacencyTransforms.empty()) {
+            anyRule = true;
+            break;
+        }
+    }
+    if (!anyRule) return false;
+
+    const int dirs8[8][2] = {
+        {-1, 0}, {1, 0}, {0, -1}, {0, 1},
+        {-1, -1}, {1, -1}, {-1, 1}, {1, 1}
+    };
+
+    auto convertBoardTileToDef = [&](const BoardTile& bt, const CustomCardDef& targetDef) {
+        int btInt = static_cast<int>(bt.tid);
+        if (!targetDef.HasMegaSprites()) {
+            g_MegaTileCardId.erase(btInt);
+            g_MegaFlashAlpha.erase(btInt);
+        }
+        ApplyCustomTileVars(bt.tid, targetDef);
+        SetOccupancyGridAt(bt.gx, bt.gy, static_cast<double>(targetDef.id));
+        QueueTileFlash(bt.tid, targetDef, bt.isRoad);
+    };
+
+    bool transformedAny = false;
+    for (int pass = 0; pass < 4; ++pass) {
+        std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+        if (tiles.empty()) break;
+
+        std::unordered_map<long long, BoardTile> gridMap;
+        gridMap.reserve(tiles.size() * 2 + 1);
+        for (const auto& t : tiles) {
+            gridMap[TileGridKey(t.gx, t.gy)] = t;
+        }
+
+        std::unordered_set<int> touchedThisPass;
+        bool passChanged = false;
+
+        for (const auto& t : tiles) {
+            int selfInt = static_cast<int>(t.tid);
+            if (touchedThisPass.find(selfInt) != touchedThisPass.end()) continue;
+            const CustomCardDef* def = FindCustomCard(t.ridx);
+            if (!def || def->adjacencyTransforms.empty()) continue;
+
+            for (const auto& rule : def->adjacencyTransforms) {
+                int dirCount = rule.includeDiagonals ? 8 : 4;
+                std::vector<BoardTile> matching;
+                for (int d = 0; d < dirCount; ++d) {
+                    auto it = gridMap.find(TileGridKey(t.gx + dirs8[d][0], t.gy + dirs8[d][1]));
+                    if (it == gridMap.end()) continue;
+                    const BoardTile& nb = it->second;
+                    int nbInt = static_cast<int>(nb.tid);
+                    if (touchedThisPass.find(nbInt) != touchedThisPass.end()) continue;
+                    if (nb.ridx >= 1000) continue; // Ignore Campfire / Boss / Incursion tiles
+
+                    bool matched = false;
+                    if (rule.anyOccupied && nb.ridx > 0) {
+                        matched = true;
+                    } else {
+                        for (int nid : rule.neighborIds) {
+                            if (nb.ridx == nid) {
+                                matched = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (matched) {
+                        matching.push_back(nb);
+                    }
+                }
+
+                if (static_cast<int>(matching.size()) < std::max(1, rule.minNeighbors)) {
+                    continue;
+                }
+
+                const CustomCardDef* selfTarget = (rule.resultId >= 0) ? FindCustomCard(rule.resultId) : nullptr;
+                const CustomCardDef* nbTarget   = (rule.neighborResultId >= 0) ? FindCustomCard(rule.neighborResultId) : nullptr;
+                if (!selfTarget && !nbTarget && !rule.hasResourceDrop) {
+                    continue;
+                }
+
+                if (selfTarget) {
+                    convertBoardTileToDef(t, *selfTarget);
+                    touchedThisPass.insert(selfInt);
+                    OnCardTransformedDialogue(selfTarget->id);
+                }
+                if (nbTarget) {
+                    size_t count = rule.transformAllMatchingNeighbors ? matching.size() : 1u;
+                    for (size_t mi = 0; mi < count; ++mi) {
+                        convertBoardTileToDef(matching[mi], *nbTarget);
+                        touchedThisPass.insert(static_cast<int>(matching[mi].tid));
+                    }
+                    OnCardTransformedDialogue(nbTarget->id);
+                }
+                if (rule.hasResourceDrop) {
+                    TriggerResourceDrop(caller, rule.resourceDrop, t.x + 12.0, t.y + 12.0);
+                }
+                if (rule.soundCardId >= 0 && OrigSndCrd) {
+                    CInstance* sndTarget = caller ? caller : YYTK::GlobalInst();
+                    if (sndTarget) {
+                        RValue sArg = RValue::FromDouble(static_cast<double>(rule.soundCardId));
+                        RValue* sPtr = &sArg;
+                        RValue sRes;
+                        OrigSndCrd(sndTarget, sndTarget, &sRes, 1, &sPtr);
+                    }
+                }
+
+                YYTK::Log(CLR_AQUA, "Adjacency transform triggered on %s at (%d,%d) (matches=%zu, self->%d, nb->%d).",
+                          def->name.c_str(), t.gx, t.gy, matching.size(),
+                          selfTarget ? selfTarget->id : -1,
+                          nbTarget ? nbTarget->id : -1);
+                passChanged = true;
+                transformedAny = true;
+                break;
+            }
+        }
+
+        if (!passChanged) break;
+    }
+
+    if (transformedAny) {
+        InvalidateBattleBackdropCache();
+        TriggerBoardStatRecalc(caller);
+    }
+    return transformedAny;
+}
+
+bool TileWithinRadius(int gx1, int gy1, int gx2, int gy2, int radius, bool square) {
+    if (radius < 0) return false;
+    int dx = abs(gx1 - gx2);
+    int dy = abs(gy1 - gy2);
+    return square ? (std::max(dx, dy) <= radius) : ((dx + dy) <= radius);
+}
+
+int ComputeCustomSpawnCapReductionAt(int gx, int gy) {
+    bool anyCap = false;
+    for (const auto& def : g_CustomCards) {
+        if (def.HasRadiusAura() && def.radiusAura.spawnCapReduction > 0) {
+            anyCap = true;
+            break;
+        }
+    }
+    if (!anyCap) return 0;
+
+    int total = 0;
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    for (const auto& t : tiles) {
+        const CustomCardDef* def = FindCustomCard(t.ridx);
+        if (!def || !def->HasRadiusAura() || def->radiusAura.spawnCapReduction <= 0) continue;
+        if (def->HasMegaSprites() && t.state != 4) continue;
+        if (TileWithinRadius(t.gx, t.gy, gx, gy, def->radiusAura.radius, def->radiusAura.square)) {
+            total += def->radiusAura.spawnCapReduction;
+        }
+    }
+    return std::max(0, std::min(4, total));
+}
+
+double ComputeHeroMoveSpeedAuraAt(int gx, int gy) {
+    bool anySpd = false;
+    for (const auto& def : g_CustomCards) {
+        if (def.HasRadiusAura() && fabs(def.radiusAura.heroMoveSpeed) > 1e-9) {
+            anySpd = true;
+            break;
+        }
+    }
+    if (!anySpd) return 0.0;
+
+    double total = 0.0;
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    for (const auto& t : tiles) {
+        const CustomCardDef* def = FindCustomCard(t.ridx);
+        if (!def || !def->HasRadiusAura() || fabs(def->radiusAura.heroMoveSpeed) <= 1e-9) continue;
+        if (def->HasMegaSprites() && t.state != 4) continue;
+        if (TileWithinRadius(t.gx, t.gy, gx, gy, def->radiusAura.radius, def->radiusAura.square)) {
+            total += def->radiusAura.heroMoveSpeed;
+        }
+    }
+    return std::max(-0.5, std::min(3.0, total));
+}
+
+void SyncHeroMoveSpeedAura(bool forceStrip) {
+    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) <= 0) {
+        g_AppliedHeroMoveSpeedAura = 0.0;
+        return;
+    }
+    double heroId = YYTK::CallBuiltin("instance_find", {
+        RValue::FromDouble(static_cast<double>(OBJ_O_HERO)),
+        RValue::FromDouble(0.0)
+    }).AsDouble(-1.0);
+    if (heroId <= 0.0) {
+        g_AppliedHeroMoveSpeedAura = 0.0;
+        return;
+    }
+
+    double desired = 0.0;
+    if (!forceStrip) {
+        double heroRoad = GetHeroCurrentRoadTileId();
+        if (heroRoad > 0.0) {
+            double htx = YYTK::GetInstVar(heroRoad, "x").AsDouble(0.0);
+            double hty = YYTK::GetInstVar(heroRoad, "y").AsDouble(0.0);
+            int hgx = static_cast<int>(lround((htx - g_BoardGrid.originX) / 25.0));
+            int hgy = static_cast<int>(lround((hty - g_BoardGrid.originY) / 25.0));
+            desired = ComputeHeroMoveSpeedAuraAt(hgx, hgy);
+        }
+    }
+
+    double delta = desired - g_AppliedHeroMoveSpeedAura;
+    if (fabs(delta) > 1e-6) {
+        double cur = YYTK::GetInstVar(heroId, "spd_bonus").AsDouble(0.0);
+        YYTK::SetInstVar(heroId, "spd_bonus", RValue::FromDouble(cur + delta));
+        g_AppliedHeroMoveSpeedAura = desired;
+    }
+}
+
+void ApplyBattleEnemyAuras(CInstance* fightEnemyInst) {
+    if (!fightEnemyInst) return;
+    bool anyEnemyAura = false;
+    for (const auto& def : g_CustomCards) {
+        if (!def.HasRadiusAura()) continue;
+        const auto& ra = def.radiusAura;
+        if (fabs(ra.enemyAttackSpeed) > 1e-9 ||
+            fabs(ra.enemyDamageMult - 1.0) > 1e-9 ||
+            fabs(ra.enemyHpMult - 1.0) > 1e-9 ||
+            fabs(ra.enemyDefenseBonus) > 1e-9) {
+            anyEnemyAura = true;
+            break;
+        }
+    }
+    if (!anyEnemyAura) return;
+
+    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0) <= 0) {
+        return;
+    }
+    double winId = YYTK::CallBuiltin("instance_find", {
+        RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW)),
+        RValue::FromDouble(0.0)
+    }).AsDouble(-1.0);
+    if (winId <= 0.0) return;
+
+    double ttId = YYTK::GetInstVar(winId, "target_tile").AsDouble(-1.0);
+    if (ttId <= 0.0 || YYTK::CallBuiltin("instance_exists", {RValue::FromDouble(ttId)}).AsDouble() < 0.5) {
+        return;
+    }
+
+    double tx = YYTK::GetInstVar(ttId, "x").AsDouble(0.0);
+    double ty = YYTK::GetInstVar(ttId, "y").AsDouble(0.0);
+    int tgx = static_cast<int>(lround((tx - g_BoardGrid.originX) / 25.0));
+    int tgy = static_cast<int>(lround((ty - g_BoardGrid.originY) / 25.0));
+
+    double hpMult = 1.0;
+    double dmgMult = 1.0;
+    double spdDelta = 0.0;
+    double defBonus = 0.0;
+    bool appliedAny = false;
+
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    for (const auto& t : tiles) {
+        const CustomCardDef* def = FindCustomCard(t.ridx);
+        if (!def || !def->HasRadiusAura()) continue;
+        if (def->HasMegaSprites() && t.state != 4) continue;
+        if (!TileWithinRadius(t.gx, t.gy, tgx, tgy, def->radiusAura.radius, def->radiusAura.square)) continue;
+
+        const auto& ra = def->radiusAura;
+        hpMult   *= ra.enemyHpMult;
+        dmgMult  *= ra.enemyDamageMult;
+        spdDelta += ra.enemyAttackSpeed;
+        defBonus += ra.enemyDefenseBonus;
+        appliedAny = true;
+    }
+    if (!appliedAny) return;
+
+    if (fabs(hpMult - 1.0) > 1e-6) {
+        double oldHpMax = YYTK::GetInstVar(fightEnemyInst, "hpmax").AsDouble(1.0);
+        double newHpMax = std::max(1.0, oldHpMax * hpMult);
+        YYTK::SetInstVar(fightEnemyInst, "hpmax",   RValue::FromDouble(newHpMax));
+        YYTK::SetInstVar(fightEnemyInst, "hp",      RValue::FromDouble(newHpMax));
+        YYTK::SetInstVar(fightEnemyInst, "hp_disp", RValue::FromDouble(newHpMax));
+    }
+    if (fabs(dmgMult - 1.0) > 1e-6) {
+        double oldStr = YYTK::GetInstVar(fightEnemyInst, "str").AsDouble(1.0);
+        double newStr = std::max(0.1, oldStr * dmgMult);
+        YYTK::SetInstVar(fightEnemyInst, "str", RValue::FromDouble(newStr));
+    }
+    if (fabs(spdDelta) > 1e-6) {
+        double oldSpd = YYTK::GetInstVar(fightEnemyInst, "spd").AsDouble(0.5);
+        double newSpd = std::max(0.1, oldSpd * (1.0 + spdDelta));
+        YYTK::SetInstVar(fightEnemyInst, "spd", RValue::FromDouble(newSpd));
+    }
+    if (fabs(defBonus) > 1e-6) {
+        double oldDef = YYTK::GetInstVar(fightEnemyInst, "def").AsDouble(0.0);
+        double newDef = std::max(0.0, oldDef + defBonus);
+        YYTK::SetInstVar(fightEnemyInst, "def", RValue::FromDouble(newDef));
+    }
+}
+
+int ProcessBattleJoinOnFightStart(CInstance* fightWinInst) {
+    if (!fightWinInst || !OrigEnemySummon) return 0;
+    int fightId = ::GetInstanceId(fightWinInst);
+    if (fightId == g_LastJoinedFightWinId) return 0;
+    g_LastJoinedFightWinId = fightId;
+    g_LastBattleJoinedCount = 0;
+
+    bool anyJoin = false;
+    for (const auto& def : g_CustomCards) {
+        if (def.HasBattleJoin()) {
+            anyJoin = true;
+            break;
+        }
+    }
+    if (!anyJoin) return 0;
+
+    double ttId = YYTK::GetInstVar(fightWinInst, "target_tile").AsDouble(-1.0);
+    if (ttId <= 0.0 || !IsRoadTileId(ttId)) return 0;
+
+    double tx = YYTK::GetInstVar(ttId, "x").AsDouble(0.0);
+    double ty = YYTK::GetInstVar(ttId, "y").AsDouble(0.0);
+    int tgx = static_cast<int>(lround((tx - g_BoardGrid.originX) / 25.0));
+    int tgy = static_cast<int>(lround((ty - g_BoardGrid.originY) / 25.0));
+
+    double tileLight   = YYTK::GetInstVar(ttId, "lighthouse_effect").AsDouble(0.0);
+    double tileVamp    = YYTK::GetInstVar(ttId, "vampires_effect").AsDouble(0.0);
+    double tileGhost   = YYTK::GetInstVar(ttId, "ghost_effect").AsDouble(0.0);
+    double tileFirefly = YYTK::GetInstVar(ttId, "firefly_effect").AsDouble(0.0);
+    double circleLvl   = std::max(1.0, YYTK::GetGlobalVar("circle_num").AsDouble(1.0));
+
+    // Temporarily provide light/vamp/ghost/lvl on fightWinInst while invoking OrigEnemySummon
+    // (vanilla callers pass an o_fight_enemy instance as self).
+    auto savedLight = YYTK::GetInstVar(fightWinInst, "light");
+    auto savedVamp  = YYTK::GetInstVar(fightWinInst, "vamp");
+    auto savedGhost = YYTK::GetInstVar(fightWinInst, "ghost");
+    auto savedLvl   = YYTK::GetInstVar(fightWinInst, "lvl");
+    YYTK::SetInstVar(fightWinInst, "light", RValue::FromDouble(tileLight > 0.5 ? 1.0 : 0.0));
+    YYTK::SetInstVar(fightWinInst, "vamp",  RValue::FromDouble(tileVamp  > 0.5 ? 1.0 : 0.0));
+    YYTK::SetInstVar(fightWinInst, "ghost", RValue::FromDouble(tileGhost > 0.5 ? 1.0 : 0.0));
+    YYTK::SetInstVar(fightWinInst, "lvl",   RValue::FromDouble(circleLvl));
+
+    std::uniform_real_distribution<double> roll01(0.0, 1.0);
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    int joinedCount = 0;
+
+    for (const auto& t : tiles) {
+        const CustomCardDef* def = FindCustomCard(t.ridx);
+        if (!def || !def->HasBattleJoin()) continue;
+        if (def->HasMegaSprites() && t.state != 4) continue;
+        if (!TileWithinRadius(t.gx, t.gy, tgx, tgy, def->battleJoin.radius, def->battleJoin.square)) continue;
+
+        for (int j = 0; j < def->battleJoin.maxJoins; ++j) {
+            int curEnemies = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+            if (curEnemies >= 5) break;
+            if (def->battleJoin.chance < 1.0 && roll01(g_WanderRng) >= def->battleJoin.chance) continue;
+
+            std::unordered_set<int> preFeIds;
+            for (int fi = 0; fi < curEnemies; ++fi) {
+                double fid = YYTK::CallBuiltin("instance_find", {
+                    RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+                    RValue::FromDouble(static_cast<double>(fi))
+                }).AsDouble(-1.0);
+                if (fid > 0.0) preFeIds.insert(static_cast<int>(fid));
+            }
+
+            RValue arg0 = RValue::FromDouble(static_cast<double>(def->battleJoin.enemyId));
+            RValue* argPtr = &arg0;
+            RValue res;
+            OrigEnemySummon(fightWinInst, fightWinInst, &res, 1, &argPtr);
+
+            int afterEnemies = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+            for (int fi = 0; fi < afterEnemies; ++fi) {
+                double fid = YYTK::CallBuiltin("instance_find", {
+                    RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
+                    RValue::FromDouble(static_cast<double>(fi))
+                }).AsDouble(-1.0);
+                if (fid <= 0.0 || preFeIds.find(static_cast<int>(fid)) != preFeIds.end()) continue;
+                YYTK::SetInstVar(fid, "light",   RValue::FromDouble(tileLight > 0.5 ? 1.0 : 0.0));
+                YYTK::SetInstVar(fid, "vamp",    RValue::FromDouble(tileVamp  > 0.5 ? 1.0 : 0.0));
+                YYTK::SetInstVar(fid, "ghost",   RValue::FromDouble(tileGhost > 0.5 ? 1.0 : 0.0));
+                YYTK::SetInstVar(fid, "firefly", RValue::FromDouble(tileFirefly));
+                YYTK::SetInstVar(fid, "lvl",     RValue::FromDouble(circleLvl));
+                YYTK::SetInstVar(fid, "orig",    RValue::FromDouble(0.0));
+                if (const CustomEnemyDef* cdef = FindCustomEnemy(def->battleJoin.enemyId)) {
+                    YYTK::SetInstVar(fid, "txt_name", YYTK::MakeString(cdef->name.c_str()));
+                }
+            }
+
+            ++joinedCount;
+            YYTK::Log(CLR_AQUA, "%s joined adjacent battle on road (%d,%d) with enemy id=%d.",
+                      def->name.c_str(), tgx, tgy, def->battleJoin.enemyId);
+        }
+    }
+
+    YYTK::SetInstVar(fightWinInst, "light", savedLight);
+    YYTK::SetInstVar(fightWinInst, "vamp",  savedVamp);
+    YYTK::SetInstVar(fightWinInst, "ghost", savedGhost);
+    YYTK::SetInstVar(fightWinInst, "lvl",   savedLvl);
+
+    g_LastBattleJoinedCount = joinedCount;
+    return joinedCount;
+}
+
+namespace {
+
+struct FrameRoadAuraState {
+    bool   active        = false;
+    int    radius        = 0;
+    bool   square        = true;
+    int    centerGx      = -1;
+    int    centerGy      = -1;
+    double col           = 0.0;
+    bool   cacheValid    = false;
+    int    lastHandCid   = -9999;
+    int    lastHgx       = -9999;
+    int    lastHgy       = -9999;
+    int    lastTileCount = -1;
+};
+
+FrameRoadAuraState g_FrameRoadAura;
+
+} // namespace
+
+void ResetFrameRoadAuraOverlay() {
+    g_FrameRoadAura = {};
+}
+
+void UpdateFrameRoadAuraOverlay() {
+    bool anyOverlayDef = false;
+    for (const auto& def : g_CustomCards) {
+        if (def.HasRadiusAura() || def.HasBattleJoin()) {
+            anyOverlayDef = true;
+            break;
+        }
+    }
+    if (!anyOverlayDef) {
+        g_FrameRoadAura.active = false;
+        return;
+    }
+
+    if (YYTK::GetGlobalVar("menu_open").AsDouble(0.0) >= 0.5 ||
+        YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0) > 0 ||
+        YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0) {
+        g_FrameRoadAura.active = false;
+        return;
+    }
+
+    double mx = YYTK::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    double my = YYTK::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    if (mx < 0.0 || my < 0.0) {
+        g_FrameRoadAura.active = false;
+        return;
+    }
+
+    int handCid = YYTK::GetGlobalVar("card_in_hand").AsInt(-1);
+    int hgx = static_cast<int>(floor((mx - g_BoardGrid.originX) / 25.0));
+    int hgy = static_cast<int>(floor((my - g_BoardGrid.originY) / 25.0));
+
+    if (const CustomCardDef* hdef = FindCustomCard(handCid);
+        hdef && (hdef->HasRadiusAura() || hdef->HasBattleJoin())) {
+        g_FrameRoadAura.active     = (hgx >= 0 && hgy >= 0);
+        g_FrameRoadAura.centerGx   = hgx;
+        g_FrameRoadAura.centerGy   = hgy;
+        g_FrameRoadAura.radius     = hdef->HasRadiusAura() ? hdef->radiusAura.radius : hdef->battleJoin.radius;
+        g_FrameRoadAura.square     = hdef->HasRadiusAura() ? hdef->radiusAura.square : hdef->battleJoin.square;
+        g_FrameRoadAura.col        = (hdef->HasRadiusAura() && hdef->radiusAura.hasAuraColor)
+                                         ? hdef->radiusAura.auraColorGml
+                                         : GmlRgb(85, 170, 255);
+        g_FrameRoadAura.cacheValid = false;
+        return;
+    }
+
+    int tileCount = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_ROAD))}).AsInt(0) +
+                    YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_NOT_ROAD))}).AsInt(0);
+    if (g_FrameRoadAura.cacheValid &&
+        handCid == g_FrameRoadAura.lastHandCid &&
+        hgx == g_FrameRoadAura.lastHgx &&
+        hgy == g_FrameRoadAura.lastHgy &&
+        tileCount == g_FrameRoadAura.lastTileCount) {
+        return;
+    }
+
+    g_FrameRoadAura.cacheValid    = true;
+    g_FrameRoadAura.lastHandCid   = handCid;
+    g_FrameRoadAura.lastHgx       = hgx;
+    g_FrameRoadAura.lastHgy       = hgy;
+    g_FrameRoadAura.lastTileCount = tileCount;
+    g_FrameRoadAura.active        = false;
+
+    std::vector<BoardTile> tiles = CollectBoardTiles(true, true);
+    for (const auto& t : tiles) {
+        if (t.gx != hgx || t.gy != hgy) continue;
+        const CustomCardDef* tdef = FindCustomCard(t.ridx);
+        if (tdef && (tdef->HasRadiusAura() || tdef->HasBattleJoin())) {
+            g_FrameRoadAura.active   = (t.gx >= 0 && t.gy >= 0);
+            g_FrameRoadAura.centerGx = t.gx;
+            g_FrameRoadAura.centerGy = t.gy;
+            g_FrameRoadAura.radius   = tdef->HasRadiusAura() ? tdef->radiusAura.radius : tdef->battleJoin.radius;
+            g_FrameRoadAura.square   = tdef->HasRadiusAura() ? tdef->radiusAura.square : tdef->battleJoin.square;
+            g_FrameRoadAura.col      = (tdef->HasRadiusAura() && tdef->radiusAura.hasAuraColor)
+                                           ? tdef->radiusAura.auraColorGml
+                                           : GmlRgb(85, 170, 255);
+            break;
+        }
+    }
+}
+
+void DrawCustomRoadAuraOverlay(CInstance* roadInst) {
+    if (!roadInst || !g_FrameRoadAura.active) return;
+    if (YYTK::GetInstVar(roadInst, "object_index").AsInt(-1) != OBJ_O_ROAD) return;
+
+    double rx = YYTK::GetInstVar(roadInst, "x").AsDouble(0.0);
+    double ry = YYTK::GetInstVar(roadInst, "y").AsDouble(0.0);
+    int rgx = static_cast<int>(lround((rx - g_BoardGrid.originX) / 25.0));
+    int rgy = static_cast<int>(lround((ry - g_BoardGrid.originY) / 25.0));
+    if (!TileWithinRadius(g_FrameRoadAura.centerGx, g_FrameRoadAura.centerGy, rgx, rgy,
+                          g_FrameRoadAura.radius, g_FrameRoadAura.square)) {
+        return;
+    }
+
+    double col = g_FrameRoadAura.col;
+    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(0.24)});
+    YYTK::CallBuiltin("draw_rectangle_color", {
+        RValue::FromDouble(rx),
+        RValue::FromDouble(ry),
+        RValue::FromDouble(rx + 24.0),
+        RValue::FromDouble(ry + 24.0),
+        RValue::FromDouble(col),
+        RValue::FromDouble(col),
+        RValue::FromDouble(col),
+        RValue::FromDouble(col),
+        RValue::FromBool(false)
+    });
+    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
 }
 
 } // namespace CustomCardMod

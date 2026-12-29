@@ -1,0 +1,39 @@
+{
+    "key": "AnimatedTile",
+    "category": "landscape",
+    "deck_weight": 4,
+    "hotkey": "F12",
+    "name": "Animated Tile",
+    "flavor": "Placeholder animated Landscape tile cycling through Landscape 1, 2, and 3.",
+    "lore": [
+        "A horizontal strip of 25x35 frames cycles smoothly both on the expedition map and inside the Encyclopedia preview box.",
+        "Animated tiles support standard resource drops on placement, daily ticks, pass-through, and loop completion."
+    ],
+    "effects_text": [
+        "• [Placeholder] +8 max HP.",
+        "• [Placeholder] Cycles 3 animation frames on the map.",
+        "• [Placeholder] Gives 1 Stable branches when placed.",
+        "• [Placeholder] Gives 1 Preserved pebbles per loop."
+    ],
+    "sprites": {
+        "face": "animated_card_face.png",
+        "land": "animated_land_3frames.png",
+        "land_fps": 3.0
+    },
+    "effects": {
+        "max_hp": 8,
+        "resource_drops": [
+            {
+                "trigger": "on_place",
+                "resource": "stable_branches",
+                "amount": 1
+            },
+            {
+                "trigger": "on_loop",
+                "resource": "preserved_pebbles",
+                "amount": 1
+            }
+        ]
+    },
+    "encyclopedia_hidden": true
+}

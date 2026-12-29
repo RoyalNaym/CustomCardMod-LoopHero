@@ -1,6 +1,13 @@
 {
     "key": "PlaceholderFiend",
     "name": "Placeholder Fiend",
+    "description": "A sketched phantom drifting out of incomplete drafts. It exists to test custom animations, audio cues, loot tables, and Bestiary integration.",
+    "encyclopedia_section": "common",
+    "encyclopedia_initial_articles": 1,
+    "lore": [
+        "^Draft notes scrawled on the margin of an old ledger.#Its silhouette stays crisp at 1:1 pixel scale inside the Common Enemies section of the Bestiary, using the game's native frame, type badges, and combat preview.",
+        "^Further entries like this one stay locked until you spend resources using Loop Hero's native unlock button.#Unlock progress is saved safely in Assets\\CustomCard\\config.ini so vanilla save files stay untouched."
+    ],
     "types": ["undead", "soul"],
     "stats": {
         "hp": 10,
@@ -31,5 +38,9 @@
         "attack": "enemy_placeholder_attack.png",
         "hurt": "enemy_placeholder_hurt.png",
         "death": "enemy_placeholder_death.png"
+    },
+    "sounds": {
+        "attack": "snd_attack_shaitan",
+        "hurt": "snd_lyguha_takeHit1"
     }
 }

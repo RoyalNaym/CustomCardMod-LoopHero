@@ -98,6 +98,14 @@ struct RValue {
         return rv;
     }
 
+    static RValue FromInt64(long long v) {
+        RValue rv;
+        rv.I64 = v;
+        rv.Flags = 0;
+        rv.Kind = VALUE_INT64;
+        return rv;
+    }
+
     static RValue FromBool(bool v) {
         RValue rv;
         rv.Real = v ? 1.0 : 0.0;
@@ -119,6 +127,14 @@ struct RValue {
         if (k == VALUE_REAL || k == VALUE_BOOL) return Real;
         if (k == VALUE_INT32) return static_cast<double>(I32);
         if (k == VALUE_INT64) return static_cast<double>(I64);
+        return fallback;
+    }
+
+    long long AsInt64(long long fallback = 0) const {
+        int k = Kind & 0x0FFFFFF;
+        if (k == VALUE_INT64) return I64;
+        if (k == VALUE_INT32) return static_cast<long long>(I32);
+        if (k == VALUE_REAL || k == VALUE_BOOL) return static_cast<long long>(Real);
         return fallback;
     }
 
@@ -203,26 +219,59 @@ constexpr uintptr_t RVA_YYERROR_SHOWDIALOG = 0x011C7FB0; // 0x015C7FB0 - 0x00400
 // Known Sprite & Object IDs from data.win
 constexpr int SPR_S_BUILDINGMENU = 38;
 constexpr int SPR_S_CAMP_BEGUNOK = 39;
+constexpr int SPR_S_CLOSEBUTON   = 44;
+constexpr int SPR_S_LINE_DECOR   = 55;
 constexpr int SPR_S_OKNOKART     = 82;
 constexpr int SPR_S_CARDCOUNTER  = 84;
-constexpr int SPR_S_NEWROAD      = 137;
-constexpr int SPR_S_LANDS       = 194;
-constexpr int SPR_S_LANDS_BUILD = 198;
-constexpr int SPR_S_LANDS_GLOW  = 199;
-constexpr int SPR_S_CARD_FACE   = 301;
+constexpr int SPR_S_ITEMPANELDECORTOP = 104;
+constexpr int SPR_S_ITEMPANELDECORBOT = 108;
+constexpr int SPR_S_ENCYCLO_RAMKA = 113;
+constexpr int SPR_S_NEWROAD       = 137;
+constexpr int SPR_S_LANDS         = 194;
+constexpr int SPR_S_LANDS_BUILD   = 198;
+constexpr int SPR_S_LANDS_GLOW    = 199;
+constexpr int SPR_S_CHECKBOX       = 279;
+constexpr int SPR_S_RAMKAPERENOSKA = 284;
+constexpr int SPR_S_CARD_FACE      = 301;
+constexpr int SPR_S_BUTTON_LONG    = 804;
+constexpr int SPR_S_BUTTON         = 828;
+constexpr int SPR_S_BATTLESTATUSRAMKA = 853;
+constexpr int SPR_S_BATTLEBOSSRAMKA   = 856;
+constexpr int SPR_S_PODICONKISKILOW = 981;
+constexpr int SPR_S_EMPTY_BEGUNOK  = 984;
+constexpr int SPR_S_SMALLBUTTON    = 1103;
+constexpr int SPR_S_CAMP_ENCYCLO_DIALOG = 123;
+constexpr int SPR_S_TALKENCICLO         = 528;
+constexpr int SPR_S_DIA_PORTRVAMP       = 1012;
+constexpr int SPR_S_DIA_PORTRYOTA       = 1026;
+constexpr int SPR_S_ENCYCLOMONSTERS     = 1082;
+constexpr int SND_TALK_HERO             = 9;
 
-constexpr int OBJ_O_RETREAT       = 124;
-constexpr int OBJ_O_DECK_CARD     = 136;
-constexpr int OBJ_O_DEAD_MENU     = 196;
-constexpr int OBJ_O_DEAD_BUTTON   = 197;
-constexpr int OBJ_O_FIGHT_WINDOW  = 202;
-constexpr int OBJ_O_FIGHT_ENEMY   = 204;
-constexpr int OBJ_O_CARD          = 219;
-constexpr int OBJ_O_ENEMY         = 220;
-constexpr int OBJ_O_ROAD          = 221;
-constexpr int OBJ_O_TILE_REMEMBER = 224;
-constexpr int OBJ_O_NOT_ROAD      = 262;
-constexpr int OBJ_O_HERO          = 263;
+constexpr int OBJ_O_DIALOG                   = 110;
+constexpr int OBJ_O_RETREAT                  = 124;
+constexpr int OBJ_O_DECK_CARD                = 136;
+constexpr int OBJ_O_MENU_CLOSE_BUTTON        = 295;
+constexpr int OBJ_O_CAMP_ENCYCLO             = 162;
+constexpr int OBJ_O_CAMP_ENCYCLO_RAZDELBUTTON = 164;
+constexpr int OBJ_O_CAMP_ENCYCLO_BUTTONS     = 165;
+constexpr int OBJ_O_CAMP_ENCYCLO_ENEMYSPRITE = 166;
+constexpr int OBJ_O_CAMP_ENCYCLO_DIALOG      = 169;
+constexpr int OBJ_O_CAMP_ENCYCLO_RAZDELOPEN  = 170;
+constexpr int OBJ_O_CAMP_ENCYCLO_BUTTON      = 183;
+constexpr int OBJ_O_DEAD_MENU                = 196;
+constexpr int OBJ_O_DEAD_BUTTON              = 197;
+constexpr int OBJ_O_FIGHT_WINDOW             = 202;
+constexpr int OBJ_O_FIGHT_ENEMY              = 204;
+constexpr int OBJ_O_FIGHT_RANGE_ENEMY        = 205;
+constexpr int OBJ_O_FIGHT_RANGE_ALLY         = 207;
+constexpr int OBJ_O_FIGHT_BUFFS              = 208;
+constexpr int OBJ_O_ARROWS                   = 211;
+constexpr int OBJ_O_CARD                     = 219;
+constexpr int OBJ_O_ENEMY                    = 220;
+constexpr int OBJ_O_ROAD                     = 221;
+constexpr int OBJ_O_TILE_REMEMBER            = 224;
+constexpr int OBJ_O_NOT_ROAD                 = 262;
+constexpr int OBJ_O_HERO                     = 263;
 
 constexpr double GML_GLOBAL     = -5.0;
 
@@ -392,16 +441,34 @@ inline RValue MakeString(const char* s) {
     return rv;
 }
 
+inline RValue InternString(const char* s) {
+    if (!s) s = "";
+    static std::unordered_map<std::string, RValue> s_Interned;
+    auto it = s_Interned.find(s);
+    if (it != s_Interned.end()) {
+        if (it->second.String && it->second.String->m_refCount > 0 && it->second.String->m_refCount < 0x10000000) {
+            it->second.String->m_refCount = 0x10000000;
+        }
+        return it->second;
+    }
+    RValue rv = MakeString(s);
+    if (rv.String && rv.String->m_refCount > 0 && rv.String->m_refCount < 1000) {
+        rv.String->m_refCount = 0x10000000;
+    }
+    s_Interned.emplace(s, rv);
+    return rv;
+}
+
 inline RValue GetGlobalVar(const char* name) {
-    return CallBuiltin("variable_global_get", {MakeString(name)});
+    return CallBuiltin("variable_global_get", {InternString(name)});
 }
 
 inline void SetGlobalVar(const char* name, const RValue& val) {
-    CallBuiltin("variable_global_set", {MakeString(name), val});
+    CallBuiltin("variable_global_set", {InternString(name), val});
 }
 
 inline RValue GetInstVar(double instId, const char* name) {
-    return CallBuiltin("variable_instance_get", {RValue::FromDouble(instId), MakeString(name)});
+    return CallBuiltin("variable_instance_get", {RValue::FromDouble(instId), InternString(name)});
 }
 
 inline RValue GetInstVar(CInstance* inst, const char* name) {
@@ -410,7 +477,7 @@ inline RValue GetInstVar(CInstance* inst, const char* name) {
 }
 
 inline void SetInstVar(double instId, const char* name, const RValue& val) {
-    CallBuiltin("variable_instance_set", {RValue::FromDouble(instId), MakeString(name), val});
+    CallBuiltin("variable_instance_set", {RValue::FromDouble(instId), InternString(name), val});
 }
 
 inline void SetInstVar(CInstance* inst, const char* name, const RValue& val) {

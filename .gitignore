@@ -15,10 +15,10 @@ __pycache__/
 # Runtime logs and generated user settings
 *.log
 config.ini
-autotest_request.json
-autotest_report.json
-autotest_screens/
 
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Separate WIP content packs
+packs/wandering_hut/

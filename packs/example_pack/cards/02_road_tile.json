@@ -25,5 +25,6 @@
             "neighbor_ids": [18],
             "neighbor_keys": ["LandscapeTile"]
         }
-    }
+    },
+    "encyclopedia_hidden": true
 }

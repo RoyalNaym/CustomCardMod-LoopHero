@@ -29,5 +29,6 @@
             "restore_on_leave": true,
             "restore_on_oblivion": true
         }
-    }
+    },
+    "encyclopedia_hidden": true
 }

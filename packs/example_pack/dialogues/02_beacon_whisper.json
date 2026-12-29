@@ -1,0 +1,19 @@
+{
+  "key": "beacon_whisper",
+  "title": "Beacon Whisper",
+  "speakers": ["H", "-YOTA"],
+  "lines": [
+    { "speaker": 1, "text": "Wait... do you hear that faint chime coming from the roadside lantern?" },
+    { "speaker": 0, "text": "Yeah. It feels like it's keeping the worst things off this stretch of road." }
+  ],
+  "trigger": {
+    "type": "card_place",
+    "card": "AuraBeacon",
+    "once": true
+  },
+  "encyclopedia": {
+    "card": "SpawnerTile",
+    "slot": "custom",
+    "unlocked": true
+  }
+}

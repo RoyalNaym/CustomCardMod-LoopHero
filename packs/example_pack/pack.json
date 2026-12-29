@@ -1,7 +1,8 @@
 {
     "name": "Example Pack",
-    "author": "CustomCardMod",
-    "version": "1.0",
+    "author": "Naym",
+    "version": "5.0",
     "description": "Placeholder cards and enemies demonstrating every supported feature.",
-    "enabled": true
+    "icon": "spec1_card_face.png",
+    "enabled": false
 }

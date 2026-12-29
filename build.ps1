@@ -9,8 +9,9 @@ $SrcFiles = @(
     (Join-Path $Root "src\enemy_registry.cpp"),
     (Join-Path $Root "src\tile_mechanics.cpp"),
     (Join-Path $Root "src\deck_menu.cpp"),
+    (Join-Path $Root "src\encyclopedia.cpp"),
+    (Join-Path $Root "src\dialogue.cpp"),
     (Join-Path $Root "src\hooks.cpp"),
-    (Join-Path $Root "src\autotest.cpp"),
     (Join-Path $Root "src\sprite_gen.cpp")
 )
 

@@ -24,5 +24,9 @@
             "spawn_on_place": true,
             "on_adjacent_road": true
         }
-    }
+    },
+    "encyclopedia_unlocked": true,
+    "lore": [
+        "^Placeholder lore entry for Spawner Tile. Demonstrates a custom roadside card in the Encyclopedia.^"
+    ]
 }

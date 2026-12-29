@@ -102,6 +102,7 @@ int FindParsedCardIndexByKey(const std::vector<CustomCardDef>& cards,
 } // namespace
 
 void DiscoverEnabledPacks() {
+    g_AllDiscoveredPacks.clear();
     g_LoadedPacks.clear();
 
     char customRoot[MAX_PATH];
@@ -149,6 +150,7 @@ void DiscoverEnabledPacks() {
                 info.author = root.GetString("author");
                 info.version = root.GetString("version");
                 info.description = root.GetString("description");
+                info.iconFile = root.GetString("icon");
                 info.enabled = root.GetBool("enabled", true);
             } else {
                 YYTK::Log(CLR_YELLOW, "Failed to parse %s: %s (using defaults).", manifestPath.c_str(), err.c_str());
@@ -158,6 +160,12 @@ void DiscoverEnabledPacks() {
         int cfgOverride = GetPrivateProfileIntA("Packs", packId.c_str(), -1, cfgPath);
         if (cfgOverride == 0) info.enabled = false;
         else if (cfgOverride == 1) info.enabled = true;
+        if (g_AutoTestActive && packId == "example_pack") {
+            info.enabled = true;
+        }
+        info.pendingEnabled = info.enabled;
+
+        g_AllDiscoveredPacks.push_back(info);
 
         if (info.enabled) {
             YYTK::Log(CLR_AQUA, "Discovered pack '%s' (%s%s%s) -> %s",
@@ -172,7 +180,65 @@ void DiscoverEnabledPacks() {
         }
     }
 
-    YYTK::Log(CLR_GREEN, "Discovered %zu enabled pack(s) in Assets\\CustomCard\\packs.", g_LoadedPacks.size());
+    YYTK::Log(CLR_GREEN, "Discovered %zu enabled / %zu total pack(s) in Assets\\CustomCard\\packs.",
+              g_LoadedPacks.size(), g_AllDiscoveredPacks.size());
+}
+
+void LoadPackIconSprites() {
+    int loadedIcons = 0;
+    for (auto& pack : g_AllDiscoveredPacks) {
+        pack.cardCount = 0;
+        pack.enemyCount = 0;
+        for (const auto& c : g_CustomCards) {
+            if (c.packId == pack.id && !c.isTransformedOnly) {
+                ++pack.cardCount;
+            }
+        }
+        for (const auto& e : g_CustomEnemies) {
+            if (e.packId == pack.id) {
+                ++pack.enemyCount;
+            }
+        }
+
+        pack.iconSpr = -1;
+        if (!pack.iconFile.empty()) {
+            std::string fullPath = ResolvePackAssetPath(pack.iconFile, pack.dirPath, pack.dirPath);
+            if (!fullPath.empty() && FileExistsRegular(fullPath)) {
+                int spr = YYTK::CallBuiltin("sprite_add", {
+                    YYTK::MakeString(fullPath.c_str()),
+                    RValue::FromDouble(1.0),
+                    RValue::FromBool(false),
+                    RValue::FromBool(false),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(0.0)
+                }).AsInt(-1);
+                if (spr >= 0) {
+                    pack.iconSpr = spr;
+                    ++loadedIcons;
+                } else {
+                    YYTK::Log(CLR_YELLOW, "Failed to load pack icon '%s' for pack '%s'.", fullPath.c_str(), pack.id.c_str());
+                }
+            } else {
+                YYTK::Log(CLR_YELLOW, "Pack icon not found for '%s': %s", pack.id.c_str(), pack.iconFile.c_str());
+            }
+        }
+    }
+    YYTK::Log(CLR_AQUA, "Loaded %d pack icon sprite(s) across %zu discovered pack(s).",
+              loadedIcons, g_AllDiscoveredPacks.size());
+}
+
+void SavePackEnabledConfig(const LoadedPackInfo& pack) {
+    if (g_AutoTestBlockDiskWrites) return;
+    char cfgPath[MAX_PATH];
+    GetConfigPathLocal(cfgPath, sizeof(cfgPath));
+    WritePrivateProfileStringA("Packs", pack.id.c_str(), pack.pendingEnabled ? "1" : "0", cfgPath);
+}
+
+bool HasPendingPackToggleChanges() {
+    for (const auto& p : g_AllDiscoveredPacks) {
+        if (p.pendingEnabled != p.enabled) return true;
+    }
+    return false;
 }
 
 std::string ResolvePackAssetPath(const std::string& relFile,
@@ -276,6 +342,270 @@ int ParsePlaceObject(const JsonValue* v, int defaultObj) {
         if (s == "not_road" || s == "o_not_road") return OBJ_O_NOT_ROAD;
     }
     return defaultObj;
+}
+
+static std::string NormalizeAliasKey(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size());
+    for (char c : raw) {
+        if (c == ' ' || c == '-') out.push_back('_');
+        else out.push_back(static_cast<char>(tolower(static_cast<unsigned char>(c))));
+    }
+    return out;
+}
+
+bool ParseResourceIdOrPool(const JsonValue* v, int& outId, std::string& outPool) {
+    outId = -1;
+    outPool.clear();
+    if (!v) return false;
+    if (v->IsNumber()) {
+        int id = static_cast<int>(llround(v->numVal));
+        if (id >= 0 && id <= 23) {
+            outId = id;
+            return true;
+        }
+        return false;
+    }
+    if (!v->IsString()) return false;
+    std::string s = NormalizeAliasKey(v->strVal);
+    if (s == "simple" || s == "rare" || s == "chunk") {
+        outPool = s;
+        return true;
+    }
+    if (s == "stable_branches" || s == "branches" || s == "wood_fragment") { outId = 0; return true; }
+    if (s == "stable_wood" || s == "wood") { outId = 1; return true; }
+    if (s == "preserved_pebbles" || s == "pebbles" || s == "rock_fragment") { outId = 2; return true; }
+    if (s == "preserved_rock" || s == "rock" || s == "stone") { outId = 3; return true; }
+    if (s == "scrap_metal" || s == "scrap" || s == "metal_fragment") { outId = 4; return true; }
+    if (s == "stable_metal" || s == "metal") { outId = 5; return true; }
+    if (s == "ration" || s == "food_fragment") { outId = 6; return true; }
+    if (s == "food_supply" || s == "food") { outId = 7; return true; }
+    if (s == "orb_of_expansion" || s == "expansion") { outId = 8; return true; }
+    if (s == "orb_of_immortality" || s == "immortality") { outId = 9; return true; }
+    if (s == "memory_fragment" || s == "memory") { outId = 10; return true; }
+    if (s == "book_of_memories" || s == "book") { outId = 11; return true; }
+    if (s == "noticeable_change" || s == "change") { outId = 12; return true; }
+    if (s == "metamorphosis") { outId = 13; return true; }
+    if (s == "pitiful_remains" || s == "remains") { outId = 14; return true; }
+    if (s == "orb_of_afterlife" || s == "afterlife") { outId = 15; return true; }
+    if (s == "time_shard" || s == "shard") { outId = 16; return true; }
+    if (s == "astral_orb" || s == "astral") { outId = 17; return true; }
+    if (s == "craft_fragment" || s == "craft") { outId = 18; return true; }
+    if (s == "orb_of_crafts" || s == "crafts") { outId = 19; return true; }
+    if (s == "living_fiber" || s == "fiber") { outId = 20; return true; }
+    if (s == "orb_of_evolution" || s == "evolution") { outId = 21; return true; }
+    if (s == "shapeless_mass" || s == "mass") { outId = 22; return true; }
+    if (s == "orb_of_unity" || s == "unity") { outId = 23; return true; }
+    return false;
+}
+
+static bool ParseResourceTriggerString(const std::string& raw, ResourceTrigger& outTrig) {
+    std::string s = NormalizeAliasKey(raw);
+    if (s == "on_place" || s == "place")           { outTrig = ResourceTrigger::OnPlace; return true; }
+    if (s == "daily" || s == "day")                { outTrig = ResourceTrigger::Daily; return true; }
+    if (s == "on_pass" || s == "pass")             { outTrig = ResourceTrigger::OnPass; return true; }
+    if (s == "on_loop" || s == "loop")             { outTrig = ResourceTrigger::OnLoop; return true; }
+    if (s == "on_transform" || s == "transform")   { outTrig = ResourceTrigger::OnTransform; return true; }
+    return false;
+}
+
+static bool ParseResourceDropObject(const JsonValue* obj, ResourceTrigger defaultTrigger, ResourceDropSpec& outSpec) {
+    if (!obj || !obj->IsObject()) return false;
+    outSpec = ResourceDropSpec{};
+    outSpec.trigger = defaultTrigger;
+    if (const JsonValue* trig = obj->Find("trigger"); trig && trig->IsString()) {
+        if (!ParseResourceTriggerString(trig->strVal, outSpec.trigger)) {
+            return false;
+        }
+    }
+    const JsonValue* resVal = obj->Find("resource");
+    if (!resVal) resVal = obj->Find("resource_id");
+    if (!ParseResourceIdOrPool(resVal, outSpec.resId, outSpec.resPool)) {
+        return false;
+    }
+    outSpec.amount       = std::max(1, obj->GetInt("amount", 1));
+    outSpec.chance       = std::max(0.0, std::min(1.0, obj->GetDouble("chance", 1.0)));
+    outSpec.intervalDays = std::max(1, obj->GetInt("interval_days", 1));
+    return outSpec.IsValid();
+}
+
+static bool ParseAdjacencyTransformRule(const JsonValue* obj, AdjacencyTransformRule& outRule) {
+    if (!obj || !obj->IsObject()) return false;
+    outRule = AdjacencyTransformRule{};
+    if (const JsonValue* nids = obj->Find("neighbor_ids"); nids && nids->IsArray()) {
+        for (const auto& iv : nids->arrVal) {
+            if (iv.IsNumber()) {
+                outRule.neighborIds.push_back(static_cast<int>(llround(iv.numVal)));
+            }
+        }
+    }
+    if (const JsonValue* nkeys = obj->Find("neighbor_keys"); nkeys && nkeys->IsArray()) {
+        for (const auto& kv : nkeys->arrVal) {
+            if (kv.IsString() && !kv.strVal.empty()) {
+                outRule.neighborKeys.push_back(kv.strVal);
+            }
+        }
+    }
+    outRule.anyOccupied      = obj->GetBool("any_occupied", false);
+    outRule.minNeighbors     = std::max(1, obj->GetInt("min_neighbors", 1));
+    outRule.includeDiagonals = obj->GetBool("include_diagonals", false);
+    outRule.resultKey        = obj->GetString("result_key");
+    if (obj->Find("result_id")) {
+        outRule.resultId = obj->GetInt("result_id", -1);
+    }
+    outRule.neighborResultKey = obj->GetString("neighbor_result_key");
+    if (obj->Find("neighbor_result_id")) {
+        outRule.neighborResultId = obj->GetInt("neighbor_result_id", -1);
+    }
+    if (obj->Find("transform_all_matching_neighbors")) {
+        outRule.transformAllMatchingNeighbors = obj->GetBool("transform_all_matching_neighbors", false);
+    } else if (obj->Find("transform_neighbors")) {
+        outRule.transformAllMatchingNeighbors = obj->GetBool("transform_neighbors", false);
+    }
+    if (const JsonValue* rd = obj->Find("resource_drop"); rd && rd->IsObject()) {
+        ResourceDropSpec spec;
+        if (ParseResourceDropObject(rd, ResourceTrigger::OnTransform, spec)) {
+            outRule.hasResourceDrop = true;
+            outRule.resourceDrop = std::move(spec);
+        }
+    }
+    if (const JsonValue* snd = obj->Find("sound")) {
+        outRule.soundCardId = ParseSoundCardId(snd, -1);
+    }
+    return true;
+}
+
+static bool EndsWithCaseInsensitive(const std::string& s, const char* suffix) {
+    size_t slen = strlen(suffix);
+    if (s.size() < slen) return false;
+    size_t off = s.size() - slen;
+    for (size_t i = 0; i < slen; ++i) {
+        if (tolower(static_cast<unsigned char>(s[off + i])) != tolower(static_cast<unsigned char>(suffix[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool StartsWithCaseInsensitive(const std::string& s, const char* prefix) {
+    size_t plen = strlen(prefix);
+    if (s.size() < plen) return false;
+    for (size_t i = 0; i < plen; ++i) {
+        if (tolower(static_cast<unsigned char>(s[i])) != tolower(static_cast<unsigned char>(prefix[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool ParseHexColorGml(const std::string& raw, double& outGmlColor) {
+    std::string h = raw;
+    if (!h.empty() && h[0] == '#') h.erase(0, 1);
+    if (h.size() != 6) return false;
+    unsigned int rgb = 0;
+    for (char c : h) {
+        unsigned int d = 0;
+        if (c >= '0' && c <= '9') d = static_cast<unsigned int>(c - '0');
+        else if (c >= 'a' && c <= 'f') d = 10u + static_cast<unsigned int>(c - 'a');
+        else if (c >= 'A' && c <= 'F') d = 10u + static_cast<unsigned int>(c - 'A');
+        else return false;
+        rgb = (rgb << 4) | d;
+    }
+    int r = static_cast<int>((rgb >> 16) & 0xFFu);
+    int g = static_cast<int>((rgb >> 8) & 0xFFu);
+    int b = static_cast<int>(rgb & 0xFFu);
+    outGmlColor = GmlRgb(r, g, b);
+    return true;
+}
+
+bool ResolveSoundReference(const std::string& raw, const std::string& jsonDir, const std::string& packDir,
+                           std::string& outFilePath, std::string& outVanillaName) {
+    outFilePath.clear();
+    outVanillaName.clear();
+    if (raw.empty()) return false;
+    if (EndsWithCaseInsensitive(raw, ".ogg")) {
+        std::string rel = NormalizeSlashes(raw);
+        if (rel.size() >= 2 && rel[1] == ':') {
+            if (FileExistsRegular(rel)) { outFilePath = rel; return true; }
+            return false;
+        }
+        if (!jsonDir.empty()) {
+            std::string p = jsonDir + "\\" + rel;
+            if (FileExistsRegular(p)) { outFilePath = p; return true; }
+        }
+        if (!packDir.empty()) {
+            std::string pSnd = packDir + "\\sounds\\" + rel;
+            if (FileExistsRegular(pSnd)) { outFilePath = pSnd; return true; }
+            std::string pRoot = packDir + "\\" + rel;
+            if (FileExistsRegular(pRoot)) { outFilePath = pRoot; return true; }
+            outFilePath = pSnd;
+        }
+        return !outFilePath.empty();
+    }
+    if (StartsWithCaseInsensitive(raw, "snd_")) {
+        outVanillaName = raw;
+        return true;
+    }
+    return false;
+}
+
+int LoadCustomOrVanillaSound(const std::string& filePath, const std::string& vanillaName) {
+    if (!filePath.empty()) {
+        if (!FileExistsRegular(filePath)) {
+            YYTK::Log(CLR_YELLOW, "Custom sound file not found: %s", filePath.c_str());
+        } else {
+            int snd = YYTK::CallBuiltin("audio_create_stream", {YYTK::MakeString(filePath.c_str())}).AsInt(-1);
+            if (snd >= 0) {
+                g_LoadedAudioStreams.push_back(snd);
+                YYTK::Log(CLR_GREEN, "Loaded custom sound stream %s -> snd=%d", filePath.c_str(), snd);
+                return snd;
+            }
+            YYTK::Log(CLR_RED, "audio_create_stream failed for: %s", filePath.c_str());
+        }
+    }
+    if (!vanillaName.empty()) {
+        int snd = YYTK::CallBuiltin("asset_get_index", {YYTK::MakeString(vanillaName.c_str())}).AsInt(-1);
+        if (snd >= 0 && YYTK::CallBuiltin("audio_exists", {RValue::FromDouble(static_cast<double>(snd))}).AsDouble(0.0) > 0.5) {
+            YYTK::Log(CLR_AQUA, "Resolved vanilla sound '%s' -> snd=%d", vanillaName.c_str(), snd);
+            return snd;
+        }
+        YYTK::Log(CLR_YELLOW, "Vanilla sound asset not found: '%s'", vanillaName.c_str());
+    }
+    return -1;
+}
+
+void PlayCustomOrVanillaSound(int sndId) {
+    if (sndId < 0) return;
+    double inst = YYTK::CallBuiltin("audio_play_sound", {
+        RValue::FromDouble(static_cast<double>(sndId)),
+        RValue::FromDouble(10.0),
+        RValue::FromBool(false)
+    }).AsDouble(-1.0);
+    if (inst < 0.0) return;
+
+    double volAll = YYTK::GetGlobalVar("volume_all").AsDouble(1.0);
+    double volEff = YYTK::GetGlobalVar("volume_eff").AsDouble(1.0);
+    if (volAll > 1.0) volAll /= 100.0;
+    if (volEff > 1.0) volEff /= 100.0;
+    if (volAll < 0.0) volAll = 0.0;
+    if (volAll > 1.0) volAll = 1.0;
+    if (volEff < 0.0) volEff = 0.0;
+    if (volEff > 1.0) volEff = 1.0;
+    double gain = volAll * volEff;
+    YYTK::CallBuiltin("audio_sound_gain", {
+        RValue::FromDouble(inst),
+        RValue::FromDouble(gain),
+        RValue::FromDouble(0.0)
+    });
+}
+
+void UnloadCustomAudioStreams() {
+    for (int snd : g_LoadedAudioStreams) {
+        if (snd >= 0) {
+            YYTK::CallBuiltin("audio_destroy_stream", {RValue::FromDouble(static_cast<double>(snd))});
+        }
+    }
+    g_LoadedAudioStreams.clear();
 }
 
 int ParseHotkeyVk(const JsonValue* v) {
@@ -426,7 +756,13 @@ void LoadCustomCardDefs() {
             }
 
             if (const JsonValue* topSound = root.Find("sound")) {
-                def.soundCardId = ParseSoundCardId(topSound, def.soundCardId);
+                if (topSound->IsString() &&
+                    ResolveSoundReference(topSound->strVal, cardsDir, pack.dirPath,
+                                          def.customSoundPath, def.customSoundVanillaName)) {
+                    // Custom .ogg or named vanilla snd_* asset overrides alias fallback
+                } else {
+                    def.soundCardId = ParseSoundCardId(topSound, def.soundCardId);
+                }
             }
 
             const JsonValue* placement = root.Find("placement");
@@ -437,7 +773,13 @@ void LoadCustomCardDefs() {
                     ApplyPlacementRule(def, rule->strVal);
                 }
                 if (const JsonValue* snd = placement->Find("sound")) {
-                    def.soundCardId = ParseSoundCardId(snd, def.soundCardId);
+                    if (snd->IsString() &&
+                        ResolveSoundReference(snd->strVal, cardsDir, pack.dirPath,
+                                              def.customSoundPath, def.customSoundVanillaName)) {
+                        // Custom .ogg or named vanilla snd_* asset overrides alias fallback
+                    } else {
+                        def.soundCardId = ParseSoundCardId(snd, def.soundCardId);
+                    }
                 }
                 if (placement->Find("backind"))       def.backind = placement->GetInt("backind", def.backind);
                 if (placement->Find("swap_place_id")) def.swapPlaceId = placement->GetInt("swap_place_id", def.swapPlaceId);
@@ -461,6 +803,9 @@ void LoadCustomCardDefs() {
                 def.battleBackdropFrames  = std::max(1, sprites->GetInt("battle_backdrop_frames", 1));
                 def.battleBackdropFps     = sprites->GetDouble("battle_backdrop_fps", 4.0);
                 def.battleBackdropYOffset = sprites->GetDouble("battle_backdrop_y_offset", 0.0);
+                def.landFrames            = std::max(0, sprites->GetInt("land_frames", 0));
+                def.landFps               = std::max(0.1, sprites->GetDouble("land_fps", 4.0));
+                def.landAnimOnWander      = sprites->GetBool("land_anim_on_wander", false);
             }
 
             const JsonValue* effects = root.Find("effects");
@@ -543,6 +888,13 @@ void LoadCustomCardDefs() {
                     def.wanderRestoreOnOblivion = wander->GetBool("restore_on_oblivion", true);
                 }
 
+                const JsonValue* wOcc = effects->Find("wander_occupant");
+                if (wOcc && wOcc->IsObject()) {
+                    def.wanderOccupantEnemyKey      = wOcc->GetString("enemy_key");
+                    def.wanderOccupantReplenishDays = std::max(1, wOcc->GetInt("replenish_days", 4));
+                    def.wanderOccupantReadyOnPlace  = wOcc->GetBool("ready_on_place", true);
+                }
+
                 const JsonValue* spawner = effects->Find("spawn_enemy");
                 if (spawner && spawner->IsObject()) {
                     def.spawnEnemyKey       = spawner->GetString("enemy_key");
@@ -555,7 +907,115 @@ void LoadCustomCardDefs() {
                     def.spawnOnPlace        = spawner->GetBool("spawn_on_place", false);
                     def.spawnOnAdjacentRoad = spawner->GetBool("on_adjacent_road", false);
                 }
+
+                def.effLoopHeal = effects->GetDouble("loop_heal", 0.0);
+
+                if (const JsonValue* rd = effects->Find("resource_drop"); rd && rd->IsObject()) {
+                    ResourceDropSpec spec;
+                    if (ParseResourceDropObject(rd, ResourceTrigger::OnPlace, spec)) {
+                        def.resourceDrops.push_back(std::move(spec));
+                    } else {
+                        YYTK::Log(CLR_YELLOW, "Card %s has invalid resource_drop entry; ignoring.", def.configKey.c_str());
+                    }
+                }
+                if (const JsonValue* rds = effects->Find("resource_drops"); rds && rds->IsArray()) {
+                    for (const auto& item : rds->arrVal) {
+                        ResourceDropSpec spec;
+                        if (ParseResourceDropObject(&item, ResourceTrigger::OnPlace, spec)) {
+                            def.resourceDrops.push_back(std::move(spec));
+                        } else {
+                            YYTK::Log(CLR_YELLOW, "Card %s has invalid resource_drops entry; ignoring.", def.configKey.c_str());
+                        }
+                    }
+                }
+
+                if (const JsonValue* adj = effects->Find("adjacency_transform")) {
+                    if (adj->IsObject()) {
+                        AdjacencyTransformRule rule;
+                        if (ParseAdjacencyTransformRule(adj, rule)) {
+                            def.adjacencyTransforms.push_back(std::move(rule));
+                        }
+                    } else if (adj->IsArray()) {
+                        for (const auto& item : adj->arrVal) {
+                            AdjacencyTransformRule rule;
+                            if (ParseAdjacencyTransformRule(&item, rule)) {
+                                def.adjacencyTransforms.push_back(std::move(rule));
+                            }
+                        }
+                    }
+                }
+
+                if (const JsonValue* aura = effects->Find("radius_aura"); aura && aura->IsObject()) {
+                    RadiusAuraSpec& ra = def.radiusAura;
+                    ra.enabled           = true;
+                    ra.radius            = std::max(1, aura->GetInt("radius", 1));
+                    ra.square            = aura->GetBool("square", true);
+                    ra.spawnCapReduction = std::max(0, std::min(4, aura->GetInt("spawn_cap_reduction", 0)));
+                    ra.heroMoveSpeed     = aura->GetDouble("hero_move_speed", 0.0);
+                    ra.heroAttackSpeed   = aura->GetDouble("hero_attack_speed", 0.0);
+                    ra.heroDefense       = aura->GetDouble("hero_defense", 0.0);
+                    ra.heroAttack        = aura->GetDouble("hero_attack", 0.0);
+                    ra.heroMagicDamage   = aura->GetDouble("hero_magic_damage", 0.0);
+                    ra.heroEvasion       = aura->GetDouble("hero_evasion", 0.0);
+                    ra.heroCritChance    = aura->GetDouble("hero_crit_chance", 0.0);
+                    ra.heroVampirism     = aura->GetDouble("hero_vampirism", 0.0);
+                    ra.heroRegen         = aura->GetDouble("hero_regen", 0.0);
+                    ra.enemyAttackSpeed  = aura->GetDouble("enemy_attack_speed", 0.0);
+                    ra.enemyDamageMult   = std::max(0.1, aura->GetDouble("enemy_damage_mult", 1.0));
+                    ra.enemyHpMult       = std::max(0.1, aura->GetDouble("enemy_hp_mult", 1.0));
+                    ra.enemyDefenseBonus = aura->GetDouble("enemy_defense_bonus", 0.0);
+                    if (const JsonValue* col = aura->Find("aura_color"); col && col->IsString()) {
+                        ra.hasAuraColor = ParseHexColorGml(col->strVal, ra.auraColorGml);
+                    }
+                }
+
+                if (const JsonValue* join = effects->Find("join_adjacent_battle"); join && join->IsObject()) {
+                    BattleJoinSpec& bj = def.battleJoin;
+                    bj.enabled  = true;
+                    bj.radius   = std::max(1, join->GetInt("radius", 1));
+                    if (join->Find("square")) {
+                        bj.square = join->GetBool("square", true);
+                    } else if (join->Find("include_diagonals")) {
+                        bj.square = join->GetBool("include_diagonals", true);
+                    }
+                    bj.enemyKey = join->GetString("enemy_key");
+                    if (join->Find("enemy_id")) {
+                        bj.enemyId = join->GetInt("enemy_id", -1);
+                    }
+                    bj.chance   = std::max(0.0, std::min(1.0, join->GetDouble("chance", 1.0)));
+                    bj.maxJoins = std::max(1, std::min(4, join->GetInt("max_joins", 1)));
+                }
             }
+
+            if (const JsonValue* notesVal = root.Find("encyclopedia_notes")) {
+                if (notesVal->IsString() && !notesVal->strVal.empty()) {
+                    def.encycloNotes = notesVal->strVal;
+                } else if (notesVal->IsArray()) {
+                    for (size_t i = 0; i < notesVal->arrVal.size(); ++i) {
+                        if (notesVal->arrVal[i].IsString() && !notesVal->arrVal[i].strVal.empty()) {
+                            if (!def.encycloNotes.empty()) def.encycloNotes.push_back('#');
+                            def.encycloNotes += notesVal->arrVal[i].strVal;
+                        }
+                    }
+                }
+            }
+            if (const JsonValue* loreVal = root.Find("lore")) {
+                if (loreVal->IsString() && !loreVal->strVal.empty()) {
+                    def.lore.push_back(loreVal->strVal);
+                } else if (loreVal->IsArray()) {
+                    for (const auto& entry : loreVal->arrVal) {
+                        if (entry.IsString() && !entry.strVal.empty()) {
+                            def.lore.push_back(entry.strVal);
+                        }
+                    }
+                }
+            }
+            int maxCardArts = static_cast<int>(def.lore.size());
+            int initCardArts = root.GetInt("encyclopedia_initial_articles", 0);
+            def.encycloInitialArticles = std::max(0, std::min(initCardArts, maxCardArts));
+            def.unlockedLoreCount = def.encycloInitialArticles;
+            def.encycloUnlocked = root.GetBool("encyclopedia_unlocked", true);
+            def.encycloHidden   = root.GetBool("encyclopedia_hidden", false);
 
             const JsonValue* idVal = root.Find("id");
             if (idVal && idVal->IsNumber()) {
@@ -664,6 +1124,32 @@ void LoadCustomCardDefs() {
                           def.configKey.c_str(), nkey.c_str());
             }
         }
+        for (auto& rule : def.adjacencyTransforms) {
+            for (const auto& nkey : rule.neighborKeys) {
+                if (const CustomCardDef* target = FindCustomCardByKey(nkey, def.packId)) {
+                    rule.neighborIds.push_back(target->id);
+                } else {
+                    YYTK::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown neighbor_key '%s'",
+                              def.configKey.c_str(), nkey.c_str());
+                }
+            }
+            if (!rule.resultKey.empty()) {
+                if (const CustomCardDef* target = FindCustomCardByKey(rule.resultKey, def.packId)) {
+                    rule.resultId = target->id;
+                } else {
+                    YYTK::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown result_key '%s'",
+                              def.configKey.c_str(), rule.resultKey.c_str());
+                }
+            }
+            if (!rule.neighborResultKey.empty()) {
+                if (const CustomCardDef* target = FindCustomCardByKey(rule.neighborResultKey, def.packId)) {
+                    rule.neighborResultId = target->id;
+                } else {
+                    YYTK::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown neighbor_result_key '%s'",
+                              def.configKey.c_str(), rule.neighborResultKey.c_str());
+                }
+            }
+        }
         if (!def.pairedCardKey.empty()) {
             CustomCardDef* target = FindCustomCardByKey(def.pairedCardKey, def.packId);
             if (!target) {
@@ -768,6 +1254,56 @@ void LoadConfig() {
         if (perRow > 9) perRow = 9;
         g_DeckCardsPerRow = perRow;
     }
+
+    // Load persisted Encyclopedia lore article unlock counts (keeps vanilla save files untouched)
+    for (auto& def : g_CustomCards) {
+        if (def.lore.empty()) {
+            def.unlockedLoreCount = 0;
+            continue;
+        }
+        std::string key = "card:" + def.packId + ":" + def.key;
+        int saved = GetPrivateProfileIntA("EncyclopediaProgress", key.c_str(), -1, path);
+        int maxCount = static_cast<int>(def.lore.size());
+        if (saved >= 0) {
+            def.unlockedLoreCount = std::max(def.encycloInitialArticles, std::min(saved, maxCount));
+        } else {
+            def.unlockedLoreCount = def.encycloInitialArticles;
+        }
+    }
+    for (auto& def : g_CustomEnemies) {
+        if (def.lore.empty()) {
+            def.unlockedLoreCount = 0;
+            continue;
+        }
+        std::string key = "enemy:" + def.packId + ":" + def.key;
+        int saved = GetPrivateProfileIntA("EncyclopediaProgress", key.c_str(), -1, path);
+        int maxCount = static_cast<int>(def.lore.size());
+        if (saved >= 0) {
+            def.unlockedLoreCount = std::max(def.encycloInitialArticles, std::min(saved, maxCount));
+        } else {
+            def.unlockedLoreCount = def.encycloInitialArticles;
+        }
+    }
+
+    // Load persisted dialogue seen flags (keeps vanilla _dialogues_open save data clean)
+    for (auto& def : g_CustomDialogues) {
+        if (def.configKey.empty()) continue;
+        def.seen = (GetPrivateProfileIntA("DialoguesSeen", def.configKey.c_str(), 0, path) != 0);
+    }
+
+    // Load persisted encounter-unlock flags for bystander/special enemies
+    for (auto& def : g_CustomEnemies) {
+        if (!def.encycloUnlockOnEncounter) continue;
+        std::string key = def.packId + ":" + def.key;
+        def.encounteredEver = (GetPrivateProfileIntA("EncyclopediaEncountered", key.c_str(), 0, path) != 0);
+    }
+
+    // Load persisted kill counts for custom enemies (keeps vanilla stat_kill_list clean on save)
+    for (auto& def : g_CustomEnemies) {
+        std::string key = def.packId + ":" + def.key;
+        int savedKills = GetPrivateProfileIntA("EncyclopediaKills", key.c_str(), 0, path);
+        def.killCount = (savedKills > 0) ? savedKills : 0;
+    }
 }
 
 void SaveConfig() {
@@ -790,6 +1326,36 @@ void SaveConfig() {
     char numBuf[16];
     snprintf(numBuf, sizeof(numBuf), "%d", g_DeckCardsPerRow);
     WritePrivateProfileStringA("DeckMenu", "cards_per_row", numBuf, path);
+
+    for (const auto& def : g_CustomCards) {
+        if (def.lore.empty()) continue;
+        std::string key = "card:" + def.packId + ":" + def.key;
+        snprintf(numBuf, sizeof(numBuf), "%d", def.unlockedLoreCount);
+        WritePrivateProfileStringA("EncyclopediaProgress", key.c_str(), numBuf, path);
+    }
+    for (const auto& def : g_CustomEnemies) {
+        if (def.lore.empty()) continue;
+        std::string key = "enemy:" + def.packId + ":" + def.key;
+        snprintf(numBuf, sizeof(numBuf), "%d", def.unlockedLoreCount);
+        WritePrivateProfileStringA("EncyclopediaProgress", key.c_str(), numBuf, path);
+    }
+
+    for (const auto& def : g_CustomDialogues) {
+        if (def.configKey.empty()) continue;
+        WritePrivateProfileStringA("DialoguesSeen", def.configKey.c_str(), def.seen ? "1" : "0", path);
+    }
+
+    for (const auto& def : g_CustomEnemies) {
+        if (!def.encycloUnlockOnEncounter) continue;
+        std::string key = def.packId + ":" + def.key;
+        WritePrivateProfileStringA("EncyclopediaEncountered", key.c_str(), def.encounteredEver ? "1" : "0", path);
+    }
+
+    for (const auto& def : g_CustomEnemies) {
+        std::string key = def.packId + ":" + def.key;
+        snprintf(numBuf, sizeof(numBuf), "%d", def.killCount);
+        WritePrivateProfileStringA("EncyclopediaKills", key.c_str(), numBuf, path);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1198,6 +1764,7 @@ void LoadCustomSprites() {
 
     const size_t n = g_CustomCards.size();
     std::vector<std::string> effFace(n), effLand(n), effBuild(n), effGlow(n);
+    std::vector<std::string> effLandAnimNormal(n), effLandAnimBuild(n), effLandAnimGlow(n);
     std::vector<std::string> effRoadBuild(n), effRoadGlow(n);
     std::vector<std::string> effMegaBuild(n), effMegaGlow(n);
 
@@ -1205,7 +1772,7 @@ void LoadCustomSprites() {
     int autoGenCount = 0;
 
     for (size_t i = 0; i < n; ++i) {
-        const auto& def = g_CustomCards[i];
+        auto& def = g_CustomCards[i];
         effFace[i]      = def.faceFile;
         effLand[i]      = def.landFile;
         effBuild[i]     = def.buildFile;
@@ -1245,11 +1812,79 @@ void LoadCustomSprites() {
                           def.configKey.c_str(), def.roadNormalFile.c_str());
                 allOk = false;
             }
-        } else if (!effLand[i].empty() && (effBuild[i].empty() || effGlow[i].empty())) {
-            if (!DecodePngToRgba(effLand[i].c_str(), landW, landH, landRgba)) {
-                YYTK::Log(CLR_RED, "Failed to decode land sprite for auto build/glow (%s): %s",
-                          def.configKey.c_str(), effLand[i].c_str());
-                allOk = false;
+        } else if (!effLand[i].empty()) {
+            int hdrW = 0, hdrH = 0;
+            bool gotHdr = ReadPngDimensions(effLand[i].c_str(), hdrW, hdrH);
+            if (gotHdr && def.landFrames <= 0 && hdrW > 25 && (hdrW % 25) == 0 && hdrH == 35) {
+                def.landFrames = hdrW / 25;
+                YYTK::Log(CLR_AQUA, "Card %s land auto-inferred %d animation frame(s) from %dx%d PNG.",
+                          def.configKey.c_str(), def.landFrames, hdrW, hdrH);
+            }
+            if (def.landFrames > 1) {
+                if (DecodePngToRgba(effLand[i].c_str(), landW, landH, landRgba)) {
+                    effLandAnimNormal[i] = def.landFile;
+                    std::vector<uint8_t> stripBuild, stripGlow;
+                    MakeBuildAndGlowRgba(landRgba, landW, landH, stripBuild, stripGlow);
+
+                    int bHdrW = 0, bHdrH = 0;
+                    if (!def.buildFile.empty() && ReadPngDimensions(def.buildFile.c_str(), bHdrW, bHdrH) && bHdrW == landW) {
+                        effLandAnimBuild[i] = def.buildFile;
+                    } else {
+                        std::string tmpPath = CreateTempPngPath("land_anim_build");
+                        if (WriteRgbaPngFile(tmpPath.c_str(), landW, landH, stripBuild.data())) {
+                            tempFiles.Track(tmpPath);
+                            effLandAnimBuild[i] = tmpPath;
+                            ++autoGenCount;
+                        } else {
+                            allOk = false;
+                        }
+                    }
+
+                    int gHdrW = 0, gHdrH = 0;
+                    if (!def.glowFile.empty() && ReadPngDimensions(def.glowFile.c_str(), gHdrW, gHdrH) && gHdrW == landW) {
+                        effLandAnimGlow[i] = def.glowFile;
+                    } else {
+                        std::string tmpPath = CreateTempPngPath("land_anim_glow");
+                        if (WriteRgbaPngFile(tmpPath.c_str(), landW, landH, stripGlow.data())) {
+                            tempFiles.Track(tmpPath);
+                            effLandAnimGlow[i] = tmpPath;
+                            ++autoGenCount;
+                        } else {
+                            allOk = false;
+                        }
+                    }
+
+                    // Crop frame 0 (25x35) so SPR_S_LANDS / BUILD / GLOW atlases always receive single-frame 25x35 PNGs.
+                    std::vector<uint8_t> frame0Rgba;
+                    if (ExtractStripFrame0Rgba(landRgba, landW, landH, 25, frame0Rgba)) {
+                        std::string f0Path = CreateTempPngPath("land_f0");
+                        if (WriteRgbaPngFile(f0Path.c_str(), 25, landH, frame0Rgba.data())) {
+                            tempFiles.Track(f0Path);
+                            effLand[i] = f0Path;
+                            ++autoGenCount;
+                        } else {
+                            allOk = false;
+                        }
+                        landRgba = std::move(frame0Rgba);
+                        landW = 25;
+                        effBuild[i].clear();
+                        effGlow[i].clear();
+                    } else {
+                        YYTK::Log(CLR_RED, "Card %s animated land %dx%d could not extract 25px frame 0.",
+                                  def.configKey.c_str(), landW, landH);
+                        allOk = false;
+                    }
+                } else {
+                    YYTK::Log(CLR_RED, "Failed to decode animated land sprite (%s): %s",
+                              def.configKey.c_str(), effLand[i].c_str());
+                    allOk = false;
+                }
+            } else if (effBuild[i].empty() || effGlow[i].empty()) {
+                if (!DecodePngToRgba(effLand[i].c_str(), landW, landH, landRgba)) {
+                    YYTK::Log(CLR_RED, "Failed to decode land sprite for auto build/glow (%s): %s",
+                              def.configKey.c_str(), effLand[i].c_str());
+                    allOk = false;
+                }
             }
         }
 
@@ -1361,6 +1996,26 @@ void LoadCustomSprites() {
 
     for (size_t i = 0; i < n; ++i) {
         auto& def = g_CustomCards[i];
+        if (!effLandAnimNormal[i].empty() && def.landFrames > 1) {
+            def.landAnimNormalSpr = LoadStripSprite(effLandAnimNormal[i].c_str(), def.landFrames, 0.0, 10.0);
+            if (def.landAnimNormalSpr >= 0) {
+                YYTK::CallBuiltin("sprite_set_speed", {
+                    RValue::FromDouble(static_cast<double>(def.landAnimNormalSpr)),
+                    RValue::FromDouble(def.landFps),
+                    RValue::FromDouble(0.0)
+                });
+            } else {
+                allOk = false;
+            }
+        }
+        if (!effLandAnimBuild[i].empty() && def.landFrames > 1) {
+            def.landAnimBuildSpr = LoadStripSprite(effLandAnimBuild[i].c_str(), def.landFrames, 0.0, 10.0);
+            if (def.landAnimBuildSpr < 0) allOk = false;
+        }
+        if (!effLandAnimGlow[i].empty() && def.landFrames > 1) {
+            def.landAnimGlowSpr = LoadStripSprite(effLandAnimGlow[i].c_str(), def.landFrames, 0.0, 10.0);
+            if (def.landAnimGlowSpr < 0) allOk = false;
+        }
         if (!def.roadNormalFile.empty()) {
             def.roadNormalSpr = LoadStripSprite(def.roadNormalFile.c_str(), 6, 0.0, 0.0);
             if (def.roadNormalSpr < 0) allOk = false;
@@ -1389,6 +2044,9 @@ void LoadCustomSprites() {
             def.battleBackdropSpr = LoadStripSprite(def.battleBackdropFile.c_str(), def.battleBackdropFrames, 0.0, 0.0);
             if (def.battleBackdropSpr < 0) allOk = false;
         }
+        if (!def.customSoundPath.empty() || !def.customSoundVanillaName.empty()) {
+            def.customSoundId = LoadCustomOrVanillaSound(def.customSoundPath, def.customSoundVanillaName);
+        }
     }
 
     auto loadUiPng = [](const char* fileName) -> int {
@@ -1414,6 +2072,39 @@ void LoadCustomSprites() {
     g_ExtenderTopSpr   = loadUiPng("extender_top.png");
     g_ExtenderMidSpr   = loadUiPng("extender_mid.png");
     g_ExtenderBotSpr   = loadUiPng("extender_bot.png");
+    {
+        char p[MAX_PATH];
+        snprintf(p, sizeof(p), "%s\\Assets\\CustomCard\\ui\\packs_back_frame.png", YYTK::g_ExeDir);
+        int spr = YYTK::CallBuiltin("sprite_add", {
+            YYTK::MakeString(p),
+            RValue::FromDouble(1.0),
+            RValue::FromBool(false),
+            RValue::FromBool(false),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(0.0)
+        }).AsInt(-1);
+        g_PacksBackFrameSpr = spr;
+        if (spr >= 0) {
+            YYTK::Log(CLR_GREEN, "Loaded optional ui\\packs_back_frame.png -> spr=%d", spr);
+        }
+    }
+
+    if (g_BlankLandSpr < 0) {
+        std::string blankPath;
+        if (WriteTransparentTempPng(25, 35, blankPath)) {
+            g_BlankLandSpr = YYTK::CallBuiltin("sprite_add", {
+                YYTK::MakeString(blankPath.c_str()),
+                RValue::FromDouble(1.0),
+                RValue::FromBool(false),
+                RValue::FromBool(false),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(10.0)
+            }).AsInt(-1);
+            DeleteFileA(blankPath.c_str());
+            YYTK::Log(g_BlankLandSpr >= 0 ? CLR_GREEN : CLR_RED,
+                      "Created transparent 25x35 blank land sprite -> spr=%d", g_BlankLandSpr);
+        }
+    }
 
     g_AssetsLoaded = allOk;
 }
