@@ -36,7 +36,8 @@ Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu
 - [Session 3 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%203.md): Automated test harness, all 23 native stats, battle backdrops, custom enemies, art pipeline, paired Deck Menu cards, and playtest fixes.
 - [Session 4 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%204.md): Self-contained pack architecture, pure-C++ PNG sprite auto-generation, paired card `deck_sum`/`deck_valid` fix, and YYToolkit `D3D11Hooker` WndProc startup gate.
 - [Session 5 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%205.md): Animated map tiles, resource drops, adjacency transforms, radius auras, battle-joining, named/custom audio, native Encyclopedia/Bestiary integration, `pedia_seen` fix, and native custom dialogues with custom speakers.
-- [Session 6 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%206.md): Wandering Hut mechanics, Hag coin-flip encounter, Bestiary frame and icon refinements, Card Packs menu UX, and release cleanup.
+- [Session 6 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%206.md): Wandering Hut prototype, coin-flip bystander encounter, hover glow and `0xC00000FD` fixes, and native `CARD PACKS` modal.
+- [Session 7 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%207.md): Roused Hut balance, Hag dialogues and Bestiary entries, large-enemy Bestiary container, pack icons, `example_pack` cleanup, `DevTools` split, and `v1.0` releases.
 
 ***
 
