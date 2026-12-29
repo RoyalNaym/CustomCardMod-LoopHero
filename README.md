@@ -24,7 +24,7 @@ It also replaces the Deck Building Menu's fixed rows with a scrollable menu and 
 
 ### Content Packs
 
-- [**Wandering Hut**](docs/wandering_hut.md) (by Naym, v1.0): Adds a restless Special tile that paces the map each day and brings the Hag to the road when it steps onto one.
+- [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero) (by Naym, v1.0): Adds a restless Special tile that paces the map each day and brings the Hag to the road when it steps onto one.
 - [**Example Pack**](docs/example_pack.md) (bundled, off by default): A reference pack with simple placeholder art showing the features the mod supports.
 
 ***
@@ -42,9 +42,11 @@ It also replaces the Deck Building Menu's fixed rows with a scrollable menu and 
 
 #### Install CustomCardMod
 
-1. Download `CustomCardMod-v1.0.zip` from the [GitHub Releases](https://github.com/RoyalNaym/CustomCardMod-LoopHero/releases) page.
-2. Extract the zip directly into your `<Loop Hero>` folder (next to `Loop Hero.exe`). This places `autoexec\LH_CustomCard.dll`, `Assets\CustomCard\ui\`, and `Assets\CustomCard\packs\example_pack\` automatically.
-3. To install an extra content pack such as **Wandering Hut**, download its zip from Releases and extract it directly into your `<Loop Hero>` folder the same way.
+1. Download either package from the [GitHub Releases](https://github.com/RoyalNaym/CustomCardMod-LoopHero/releases) page:
+   - **`CustomCardMod-with-WanderingHut-v1.0.zip`** if you want **CustomCardMod** with Naym's [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero) pack already included.
+   - **`CustomCardMod-v1.0.zip`** if you want **CustomCardMod** on its own (includes the bundled `example_pack`, disabled by default).
+2. Extract the zip directly into your `<Loop Hero>` folder (next to `Loop Hero.exe`).
+3. To add other standalone packs later (such as [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero)), extract their zip into your `<Loop Hero>` folder the same way.
 
 When everything is in place, your Loop Hero folder should look like this:
 
