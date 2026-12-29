@@ -24,7 +24,7 @@ It also replaces the Deck Building Menu's fixed rows with a scrollable menu and 
 
 ### Content Packs
 
-- [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero) (by Naym, v1.0): Adds a restless Special tile that paces the map each day and brings the Hag to the road when it steps onto one.
+- [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero) (by Naym): Adds a restless Special tile that paces the map each day and brings the Hag to the road when it steps onto one.
 - [**Example Pack**](docs/example_pack.md) (bundled, off by default): A reference pack with simple placeholder art showing the features the mod supports.
 
 ***
@@ -35,7 +35,7 @@ It also replaces the Deck Building Menu's fixed rows with a scrollable menu and 
 
 `CustomCardMod` requires three community modding tools to be installed into your Loop Hero folder first (on Steam, right-click **Loop Hero** -> **Manage** -> **Browse local files**; this is usually `C:\Program Files (x86)\Steam\steamapps\common\Loop Hero`).
 
-1. **Loop Hero** (`1.155`, Steam Windows).
+1. **Loop Hero** (`1.155` Steam Windows, or `1.154` Epic Games).
 2. [**TinyModInjector**](https://github.com/YAL-Game-Tools/TinyModInjector): Place `dinput8.dll` directly in your Loop Hero folder next to `Loop Hero.exe`.
 3. [**YYToolkit**](https://github.com/AurieFramework/YYToolkit) (`2.2.2`): Place `YYToolkit.dll` inside `<Loop Hero>\NativeMods\`.
 4. [**LoopHeroCallbackCore**](https://github.com/sam-k0/LoopHeroCallbackCore) by `sam-k0`: Place `LoopHeroCallbackCore.dll` inside `<Loop Hero>\autoexec\`.
@@ -43,8 +43,8 @@ It also replaces the Deck Building Menu's fixed rows with a scrollable menu and 
 #### Install CustomCardMod
 
 1. Download either package from the [GitHub Releases](https://github.com/RoyalNaym/CustomCardMod-LoopHero/releases) page:
-   - **`CustomCardMod-with-WanderingHut-v1.0.zip`** if you want **CustomCardMod** with Naym's [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero) pack already included.
-   - **`CustomCardMod-v1.0.zip`** if you want **CustomCardMod** on its own (includes the bundled `example_pack`, disabled by default).
+   - **`CustomCardMod-with-WanderingHut-v1.1.zip`** if you want **CustomCardMod** with Naym's [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero) pack already included.
+   - **`CustomCardMod-v1.1.zip`** if you want **CustomCardMod** on its own (includes the bundled `example_pack`, disabled by default).
 2. Extract the zip directly into your `<Loop Hero>` folder (next to `Loop Hero.exe`).
 3. To add other standalone packs later (such as [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero)), extract their zip into your `<Loop Hero>` folder the same way.
 
