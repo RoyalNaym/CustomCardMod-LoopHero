@@ -5,6 +5,10 @@
     "hotkey": "F6",
     "name": "Landscape Tile",
     "flavor": "Placeholder description for a custom Landscape tile.",
+    "lore": [
+        "Entries in the Encyclopedia pull optional lore paragraphs directly from a card JSON file. You can write a single string or an array of paragraphs like this one.",
+        "Custom cards appear in the Tiles tab without modifying data.win or vanilla save files. Entries and seen-state flags are stripped before every save and restored afterward."
+    ],
     "effects_text": [
         "• [Placeholder] +10 max HP.",
         "• [Placeholder] +1 pure damage.",
@@ -22,5 +26,6 @@
         "daily_heal": 2,
         "river_doubling": true,
         "battle_backdrop_adjacent": true
-    }
+    },
+    "encyclopedia_hidden": true
 }

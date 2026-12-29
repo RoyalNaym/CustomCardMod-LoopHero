@@ -18,5 +18,6 @@
     "effects": {
         "max_hp": 15,
         "pure_damage": 1
-    }
+    },
+    "encyclopedia_hidden": true
 }

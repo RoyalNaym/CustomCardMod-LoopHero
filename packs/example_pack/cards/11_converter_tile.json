@@ -22,5 +22,6 @@
             "include_road": true,
             "occupied_only": true
         }
-    }
+    },
+    "encyclopedia_hidden": true
 }

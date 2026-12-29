@@ -28,6 +28,47 @@ bool EnsureDeckScrollSurface() {
     return g_DeckScrollSurf >= 0;
 }
 
+static int g_PacksWindowSurf = -1;
+
+void FreePacksScrollSurface() {
+    if (g_PacksScrollSurf >= 0) {
+        if (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_PacksScrollSurf))}).AsDouble() > 0.5) {
+            Gml::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(g_PacksScrollSurf))});
+        }
+        g_PacksScrollSurf = -1;
+    }
+    if (g_PacksWindowSurf >= 0) {
+        if (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_PacksWindowSurf))}).AsDouble() > 0.5) {
+            Gml::CallBuiltin("surface_free", {RValue::FromDouble(static_cast<double>(g_PacksWindowSurf))});
+        }
+        g_PacksWindowSurf = -1;
+    }
+}
+
+static bool EnsurePacksWindowSurface() {
+    if (g_PacksWindowSurf >= 0 &&
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_PacksWindowSurf))}).AsDouble() > 0.5) {
+        return true;
+    }
+    g_PacksWindowSurf = Gml::CallBuiltin("surface_create", {
+        RValue::FromDouble(500.0),
+        RValue::FromDouble(340.0)
+    }).AsInt(-1);
+    return g_PacksWindowSurf >= 0;
+}
+
+bool EnsurePacksScrollSurface() {
+    if (g_PacksScrollSurf >= 0 &&
+        Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_PacksScrollSurf))}).AsDouble() > 0.5) {
+        return true;
+    }
+    g_PacksScrollSurf = Gml::CallBuiltin("surface_create", {
+        RValue::FromDouble(PACKS_LIST_W),
+        RValue::FromDouble(PACKS_LIST_H)
+    }).AsInt(-1);
+    return g_PacksScrollSurf >= 0;
+}
+
 void FreeDeckScrollSurface() {
     if (g_DeckScrollSurf >= 0) {
         if (Gml::CallBuiltin("surface_exists", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))}).AsDouble() > 0.5) {
@@ -35,6 +76,7 @@ void FreeDeckScrollSurface() {
         }
         g_DeckScrollSurf = -1;
     }
+    FreePacksScrollSurface();
     g_DeckCardTargetPushed = false;
 }
 
@@ -335,6 +377,80 @@ void ResetDeckVerticalScrollState() {
     g_DeckCardsDrawnThisFrame = 0;
     g_DeckSurfaceBlittedThisFrame = false;
     g_LoggedDeckCounters = false;
+    g_PacksModalOpen = false;
+    g_PacksScrollY = 0.0;
+    g_PacksTargetScrollY = 0.0;
+    g_PacksMaxScrollY = 0.0;
+    g_PacksVScrollDragging = false;
+    g_PacksDragGrabOffset = 0.0;
+    g_PacksCloseCooldownFrames = 0;
+    g_PacksOverlayDrawnThisFrame = false;
+    g_DeckCloseBtnX = 487.0;
+    g_DeckCloseBtnY = 14.0;
+    g_PacksHoveredControlId = 0;
+    g_PacksPressedBtnId = 0;
+}
+
+bool PlayUiButtonSound(bool isClick) {
+    static PFUNC_YYGMLScript s_FnSnd = nullptr;
+    static bool s_TriedSnd = false;
+    if (!s_TriedSnd) {
+        s_TriedSnd = true;
+        s_FnSnd = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___snd"));
+        Gml::Log(s_FnSnd ? CLR_GREEN : CLR_YELLOW,
+                  "[Packs] Resolved gml_Script___snd -> %p", reinterpret_cast<void*>(s_FnSnd));
+    }
+    if (s_FnSnd) {
+        RValue arg = Gml::InternString(isClick ? "click" : "vibe");
+        RValue* argv[1] = {&arg};
+        RValue res;
+        CInstance* g = Gml::GlobalInst();
+        s_FnSnd(g, g, &res, 1, argv);
+        return true;
+    }
+    PlayCustomOrVanillaSound(isClick ? 196 : 50);
+    return false;
+}
+
+void SyncDeckCloseButtonPos() {
+    bool foundRight = false;
+    int cnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_MENU_CLOSE_BUTTON))}).AsInt(0);
+    for (int i = 0; i < cnt; ++i) {
+        double instId = Gml::CallBuiltin("instance_find", {
+            RValue::FromDouble(static_cast<double>(OBJ_O_MENU_CLOSE_BUTTON)),
+            RValue::FromDouble(static_cast<double>(i))
+        }).AsDouble(-1.0);
+        if (instId <= 0.0) continue;
+        double ix = Gml::GetInstVar(instId, "x").AsDouble(-1.0);
+        double iy = Gml::GetInstVar(instId, "y").AsDouble(-1.0);
+        if (ix > g_DeckMenuX + 350.0) {
+            g_DeckCloseBtnX = ix;
+            g_DeckCloseBtnY = iy;
+            foundRight = true;
+            break;
+        }
+    }
+    if (!foundRight) {
+        g_DeckCloseBtnX = g_DeckMenuX + 475.0;
+        g_DeckCloseBtnY = g_DeckMenuY + 4.0;
+    }
+}
+
+void GetPacksCloseBtnRect(double& x1, double& y1, double& x2, double& y2) {
+    // s_closebuton is 38x19 with origin (19, 1)
+    x1 = g_DeckCloseBtnX - 19.0;
+    y1 = g_DeckCloseBtnY - 1.0;
+    x2 = x1 + 38.0;
+    y2 = y1 + 19.0;
+}
+
+void GetPacksHeaderBtnRect(double& x1, double& y1, double& x2, double& y2) {
+    // s_smallbutton is 47x17 with origin (0, 0); align flush with X button with a 4px gap
+    double cx1 = g_DeckCloseBtnX - 19.0;
+    x2 = cx1 - 4.0;
+    x1 = x2 - 47.0;
+    y1 = g_DeckCloseBtnY;
+    y2 = y1 + 17.0;
 }
 
 void ApplyDeckVerticalPositions() {
@@ -347,7 +463,7 @@ void ApplyDeckVerticalPositions() {
             double sy = entry.layoutY - scrollInt;
             double cardTop = sy - 58.0;
             double cardBot = sy + 2.0;
-            if (cardBot <= DECK_VP_Y1 || cardTop >= DECK_VP_Y2) {
+            if (g_PacksModalOpen || cardBot <= DECK_VP_Y1 || cardTop >= DECK_VP_Y2) {
                 Gml::SetInstVar(entry.instId, "visible", RValue::FromDouble(0.0));
                 Gml::SetInstVar(entry.instId, "x",  RValue::FromDouble(-500.0));
                 Gml::SetInstVar(entry.instId, "xx", RValue::FromDouble(-500.0));
@@ -454,8 +570,75 @@ void CaptureDeckMenuGroups() {
     ApplyDeckVerticalPositions();
 }
 
+bool RequestCleanGameRestart() {
+    if (g_AutoTestActive) {
+        Gml::Log(CLR_AQUA, "[Packs] RequestCleanGameRestart skipped during autotest.");
+        return false;
+    }
+    static bool s_RestartRequested = false;
+    if (s_RestartRequested) return true;
+    s_RestartRequested = true;
+
+    char exeBuf[MAX_PATH] = {};
+    DWORD exeLen = GetModuleFileNameA(nullptr, exeBuf, MAX_PATH);
+    if (exeLen == 0 || exeLen >= MAX_PATH) {
+        Gml::Log(CLR_RED, "[Packs] GetModuleFileNameA failed (err=%lu).", GetLastError());
+        s_RestartRequested = false;
+        return false;
+    }
+
+    auto escapePsSingle = [](const std::string& s) -> std::string {
+        std::string out;
+        out.reserve(s.size() + 8);
+        for (char c : s) {
+            if (c == '\'') out += "''";
+            else out += c;
+        }
+        return out;
+    };
+
+    std::string exeEsc = escapePsSingle(exeBuf);
+    std::string dirEsc = escapePsSingle(Gml::g_ExeDir);
+    DWORD pid = GetCurrentProcessId();
+
+    char cmdLine[2048];
+    snprintf(cmdLine, sizeof(cmdLine),
+             "powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -Command "
+             "\"$p = Get-Process -Id %lu -ErrorAction SilentlyContinue; "
+             "if ($p) { try { $p.WaitForExit(15000) | Out-Null } catch {} }; "
+             "Start-Sleep -Milliseconds 350; "
+             "Start-Process -FilePath '%s' -WorkingDirectory '%s'\"",
+             static_cast<unsigned long>(pid),
+             exeEsc.c_str(),
+             dirEsc.c_str());
+
+    STARTUPINFOA si = {};
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESHOWWINDOW;
+    si.wShowWindow = SW_HIDE;
+    PROCESS_INFORMATION pi = {};
+    if (!CreateProcessA(nullptr, cmdLine, nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr, nullptr, &si, &pi)) {
+        Gml::Log(CLR_RED, "[Packs] Failed to spawn restart helper (err=%lu).", GetLastError());
+        s_RestartRequested = false;
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+
+    Gml::Log(CLR_AQUA, "[Packs] Restarting Loop Hero to apply pack changes...");
+    Gml::CallBuiltin("game_end", {});
+    return true;
+}
+
 void UpdateDeckVerticalScrollInput() {
     if (!g_DeckLayoutReady) return;
+
+    SyncDeckCloseButtonPos();
+    double btnX1, btnY1, btnX2, btnY2;
+    double clsX1, clsY1, clsX2, clsY2;
+    GetPacksHeaderBtnRect(btnX1, btnY1, btnX2, btnY2);
+    GetPacksCloseBtnRect(clsX1, clsY1, clsX2, clsY2);
 
     double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
     double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
@@ -463,6 +646,216 @@ void UpdateDeckVerticalScrollInput() {
     bool wheelDown = Gml::CallBuiltin("mouse_wheel_down", {}).AsDouble() > 0.5;
     bool mbPressed = Gml::CallBuiltin("mouse_check_button_pressed", {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
     bool mbHeld    = Gml::CallBuiltin("mouse_check_button",         {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
+
+    // Update hover sound state for PACKS header button & CARD PACKS modal controls
+    int hoveredId = 0;
+    if (!g_PacksModalOpen && g_PacksCloseCooldownFrames == 0) {
+        if (PointInRect(mx, my, btnX1, btnY1, btnX2, btnY2)) {
+            hoveredId = 1;
+        }
+    } else if (g_PacksModalOpen) {
+        bool pendingChanges = HasPendingPackToggleChanges();
+        if (!pendingChanges && PointInRect(mx, my, clsX1, clsY1, clsX2, clsY2)) {
+            hoveredId = 2;
+        } else if (PointInRect(mx, my, PACKS_BACK_X1, PACKS_BACK_Y1, PACKS_BACK_X2, PACKS_BACK_Y2)) {
+            hoveredId = 3;
+        } else if (PointInRect(mx, my, PACKS_LIST_X, PACKS_LIST_Y, PACKS_LIST_X + PACKS_LIST_W, PACKS_LIST_Y + PACKS_LIST_H)) {
+            double scrollInt = round(g_PacksScrollY);
+            for (size_t i = 0; i < g_AllDiscoveredPacks.size(); ++i) {
+                double ry = PACKS_LIST_Y + 6.0 + static_cast<double>(i) * PACKS_ROW_PITCH - scrollInt;
+                if (ry + PACKS_ROW_H < PACKS_LIST_Y || ry > PACKS_LIST_Y + PACKS_LIST_H) continue;
+                if (PointInRect(mx, my, PACKS_LIST_X + 390.0, ry + 12.0, PACKS_LIST_X + 460.0, ry + PACKS_ROW_H - 4.0)) {
+                    hoveredId = 100 + static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+    }
+    if (hoveredId != g_PacksHoveredControlId) {
+        g_PacksHoveredControlId = hoveredId;
+        if (hoveredId != 0) {
+            PlayUiButtonSound(false);
+        }
+    }
+
+    if (!g_PacksModalOpen && g_PacksCloseCooldownFrames > 0) {
+        if (g_DeckVisibleCardCount == 0) {
+            ApplyDeckVerticalPositions();
+        }
+        if (mbHeld) {
+            g_PacksCloseCooldownFrames = std::max(g_PacksCloseCooldownFrames, 2);
+        } else {
+            --g_PacksCloseCooldownFrames;
+        }
+        return;
+    }
+
+    // Header PACKS button arms on press and opens on release (matching vanilla button bounce)
+    if (!g_PacksModalOpen && g_PacksCloseCooldownFrames == 0) {
+        if (mbPressed && PointInRect(mx, my, btnX1, btnY1, btnX2, btnY2)) {
+            g_PacksPressedBtnId = 1;
+            PlayUiButtonSound(true);
+            g_DeckVScrollDragging = false;
+            return;
+        }
+        if (g_PacksPressedBtnId == 1) {
+            if (mbHeld) {
+                g_DeckVScrollDragging = false;
+                return;
+            }
+            g_PacksPressedBtnId = 0;
+            if (PointInRect(mx, my, btnX1, btnY1, btnX2, btnY2)) {
+                g_PacksModalOpen = true;
+                g_PacksScrollY = 0.0;
+                g_PacksTargetScrollY = 0.0;
+                g_DeckVScrollDragging = false;
+                g_PacksHoveredControlId = 0;
+                ApplyDeckVerticalPositions();
+                Gml::SetGlobalVar("MOUSE_TXT", Gml::InternString(""));
+                Gml::CallBuiltin("mouse_clear", {RValue::FromDouble(1.0)});
+            }
+            return;
+        }
+    }
+
+    if (g_PacksModalOpen) {
+        if (g_DeckVisibleCardCount > 0) {
+            ApplyDeckVerticalPositions();
+        }
+        g_DeckVScrollDragging = false;
+        if (!mbHeld) {
+            g_PacksVScrollDragging = false;
+        }
+        bool pendingChanges = HasPendingPackToggleChanges();
+        bool escPressed = Gml::CallBuiltin("keyboard_check_pressed", {RValue::FromDouble(27.0)}).AsDouble() > 0.5;
+        if (escPressed && !pendingChanges) {
+            g_PacksPressedBtnId = 0;
+            g_PacksModalOpen = false;
+            g_PacksVScrollDragging = false;
+            g_PacksCloseCooldownFrames = 4;
+            ApplyDeckVerticalPositions();
+            Gml::CallBuiltin("keyboard_clear", {RValue::FromDouble(27.0)});
+            return;
+        }
+
+        double contentH = 8.0 + static_cast<double>(g_AllDiscoveredPacks.size()) * PACKS_ROW_PITCH;
+        g_PacksMaxScrollY = std::max(0.0, contentH - PACKS_LIST_H);
+
+        if (g_PacksMaxScrollY > 0.5) {
+            double usableH = std::max(1.0, (DECK_SB_TRACK_Y2 - DECK_SB_TRACK_Y1) - DECK_SB_THUMB_H);
+            double thumbY = DECK_SB_TRACK_Y1 + usableH * (g_PacksScrollY / g_PacksMaxScrollY);
+
+            if ((wheelUp || wheelDown) && PointInRect(mx, my, 12.0, 10.0, 512.0, 350.0)) {
+                if (wheelUp)   g_PacksTargetScrollY -= 32.0;
+                if (wheelDown) g_PacksTargetScrollY += 32.0;
+            }
+            if (mbPressed) {
+                if (PointInRect(mx, my, DECK_SB_X - 1.0, thumbY - 1.0, DECK_SB_X + DECK_SB_W + 1.0, thumbY + DECK_SB_THUMB_H + 1.0)) {
+                    g_PacksVScrollDragging = true;
+                    g_PacksDragGrabOffset = my - thumbY;
+                    return;
+                } else if (PointInRect(mx, my, DECK_SB_X - 1.0, DECK_SB_TRACK_Y1, DECK_SB_X + DECK_SB_W + 1.0, DECK_SB_TRACK_Y2)) {
+                    double t = (my - DECK_SB_THUMB_H * 0.5 - DECK_SB_TRACK_Y1) / usableH;
+                    if (t < 0.0) t = 0.0;
+                    if (t > 1.0) t = 1.0;
+                    g_PacksTargetScrollY = t * g_PacksMaxScrollY;
+                    g_PacksVScrollDragging = true;
+                    g_PacksDragGrabOffset = DECK_SB_THUMB_H * 0.5;
+                    return;
+                }
+            }
+            if (g_PacksVScrollDragging && mbHeld) {
+                double t = (my - g_PacksDragGrabOffset - DECK_SB_TRACK_Y1) / usableH;
+                if (t < 0.0) t = 0.0;
+                if (t > 1.0) t = 1.0;
+                g_PacksScrollY = t * g_PacksMaxScrollY;
+                g_PacksTargetScrollY = g_PacksScrollY;
+                return;
+            }
+        } else {
+            g_PacksScrollY = 0.0;
+            g_PacksTargetScrollY = 0.0;
+            g_PacksVScrollDragging = false;
+        }
+
+        if (g_PacksTargetScrollY < 0.0) g_PacksTargetScrollY = 0.0;
+        if (g_PacksTargetScrollY > g_PacksMaxScrollY) g_PacksTargetScrollY = g_PacksMaxScrollY;
+        double pdiff = g_PacksTargetScrollY - g_PacksScrollY;
+        if (fabs(pdiff) < 0.5) g_PacksScrollY = g_PacksTargetScrollY;
+        else                   g_PacksScrollY += pdiff * 0.35;
+        if (g_PacksScrollY < 0.0) g_PacksScrollY = 0.0;
+        if (g_PacksScrollY > g_PacksMaxScrollY) g_PacksScrollY = g_PacksMaxScrollY;
+
+        if (mbPressed) {
+            if (!pendingChanges && PointInRect(mx, my, clsX1, clsY1, clsX2, clsY2)) {
+                g_PacksPressedBtnId = 2;
+                PlayUiButtonSound(true);
+                return;
+            }
+            if (PointInRect(mx, my, PACKS_BACK_X1, PACKS_BACK_Y1, PACKS_BACK_X2, PACKS_BACK_Y2)) {
+                g_PacksPressedBtnId = 3;
+                PlayUiButtonSound(true);
+                return;
+            }
+            if (PointInRect(mx, my, PACKS_LIST_X, PACKS_LIST_Y, PACKS_LIST_X + PACKS_LIST_W, PACKS_LIST_Y + PACKS_LIST_H)) {
+                double scrollInt = round(g_PacksScrollY);
+                for (size_t i = 0; i < g_AllDiscoveredPacks.size(); ++i) {
+                    double ry = PACKS_LIST_Y + 6.0 + static_cast<double>(i) * PACKS_ROW_PITCH - scrollInt;
+                    if (ry + PACKS_ROW_H < PACKS_LIST_Y || ry > PACKS_LIST_Y + PACKS_LIST_H) continue;
+                    // Arm checkbox press on the right column (x = 390..460)
+                    if (PointInRect(mx, my, PACKS_LIST_X + 390.0, ry + 12.0, PACKS_LIST_X + 460.0, ry + PACKS_ROW_H - 4.0)) {
+                        g_PacksPressedBtnId = 100 + static_cast<int>(i);
+                        PlayUiButtonSound(true);
+                        return;
+                    }
+                }
+            }
+        }
+        if (!mbHeld && g_PacksPressedBtnId != 0) {
+            int armed = g_PacksPressedBtnId;
+            g_PacksPressedBtnId = 0;
+            if (armed == 2 && !pendingChanges && PointInRect(mx, my, clsX1, clsY1, clsX2, clsY2)) {
+                g_PacksModalOpen = false;
+                g_PacksVScrollDragging = false;
+                g_PacksCloseCooldownFrames = 4;
+                g_PacksHoveredControlId = 0;
+                ApplyDeckVerticalPositions();
+                Gml::CallBuiltin("mouse_clear", {RValue::FromDouble(1.0)});
+                return;
+            }
+            if (armed == 3 && PointInRect(mx, my, PACKS_BACK_X1, PACKS_BACK_Y1, PACKS_BACK_X2, PACKS_BACK_Y2)) {
+                if (HasPendingPackToggleChanges()) {
+                    RequestCleanGameRestart();
+                } else {
+                    g_PacksModalOpen = false;
+                    g_PacksVScrollDragging = false;
+                    g_PacksCloseCooldownFrames = 4;
+                    g_PacksHoveredControlId = 0;
+                    ApplyDeckVerticalPositions();
+                    Gml::CallBuiltin("mouse_clear", {RValue::FromDouble(1.0)});
+                }
+                return;
+            }
+            if (armed >= 100) {
+                int idx = armed - 100;
+                if (idx >= 0 && static_cast<size_t>(idx) < g_AllDiscoveredPacks.size() &&
+                    PointInRect(mx, my, PACKS_LIST_X, PACKS_LIST_Y, PACKS_LIST_X + PACKS_LIST_W, PACKS_LIST_Y + PACKS_LIST_H)) {
+                    double scrollInt = round(g_PacksScrollY);
+                    double ry = PACKS_LIST_Y + 6.0 + static_cast<double>(idx) * PACKS_ROW_PITCH - scrollInt;
+                    if (ry + PACKS_ROW_H >= PACKS_LIST_Y && ry <= PACKS_LIST_Y + PACKS_LIST_H &&
+                        PointInRect(mx, my, PACKS_LIST_X + 390.0, ry + 12.0, PACKS_LIST_X + 460.0, ry + PACKS_ROW_H - 4.0)) {
+                        LoadedPackInfo& pack = g_AllDiscoveredPacks[static_cast<size_t>(idx)];
+                        pack.pendingEnabled = !pack.pendingEnabled;
+                        SavePackEnabledConfig(pack);
+                        Gml::Log(CLR_AQUA, "[Packs] Toggled '%s' -> %s (restart required).",
+                                  pack.id.c_str(), pack.pendingEnabled ? "ON" : "OFF");
+                        return;
+                    }
+                }
+            }
+        }
+        return;
+    }
 
     if (!mbHeld) {
         g_DeckVScrollDragging = false;
@@ -569,6 +962,7 @@ void RefreshDeckCounters(CInstance* menuInst) {
 
 void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
     g_DeckMenuActive = true;
+    g_PacksOverlayDrawnThisFrame = false;
     if (menuInst) {
         g_DeckMenuX = Gml::GetInstVar(menuInst, "x").AsDouble(12.0);
         g_DeckMenuY = Gml::GetInstVar(menuInst, "y").AsDouble(10.0);
@@ -720,16 +1114,16 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
 
                 Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilverText)});
                 snprintf(numBuf, sizeof(numBuf), "%d", maxV);
-                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 11.0), Gml::MakeString(numBuf)});
+                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 11.0), Gml::InternString(numBuf)});
 
                 bool bad = (takeV < minV || takeV > maxV);
                 Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(bad ? colCountBad : colWhite)});
                 snprintf(numBuf, sizeof(numBuf), "%d", takeV);
-                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 33.5), Gml::MakeString(numBuf)});
+                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 33.5), Gml::InternString(numBuf)});
 
                 Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilverText)});
                 snprintf(numBuf, sizeof(numBuf), "%d", minV);
-                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 56.0), Gml::MakeString(numBuf)});
+                Gml::CallBuiltin("draw_text", {RValue::FromDouble(41.5), RValue::FromDouble(medY + 56.0), Gml::InternString(numBuf)});
             } else if (g_GoldenCounterSpr >= 0) {
                 Gml::CallBuiltin("draw_sprite_ext", {
                     RValue::FromDouble(static_cast<double>(g_GoldenCounterSpr)),
@@ -762,6 +1156,557 @@ void BeginDeckScrollSurfaceFrame(CInstance* menuInst) {
 
     g_DeckCardsDrawnThisFrame = 0;
     g_DeckSurfaceBlittedThisFrame = false;
+}
+
+static std::string TruncateLabel(const std::string& src, size_t maxLen) {
+    if (src.size() <= maxLen) return src;
+    if (maxLen <= 3) return src.substr(0, maxLen);
+    return src.substr(0, maxLen - 3) + "...";
+}
+
+static std::string FitTextToWidth(const std::string& text, double maxPx) {
+    static std::unordered_map<std::string, std::string> s_Cache;
+    auto it = s_Cache.find(text);
+    if (it != s_Cache.end()) return it->second;
+
+    double w = Gml::CallBuiltin("string_width", {Gml::InternString(text.c_str())}).AsDouble(0.0);
+    if (w <= maxPx) {
+        s_Cache[text] = text;
+        return text;
+    }
+
+    std::string best = "...";
+    for (size_t len = text.size(); len > 0; --len) {
+        std::string cand = text.substr(0, len - 1) + "...";
+        double cw = Gml::CallBuiltin("string_width", {Gml::InternString(cand.c_str())}).AsDouble(0.0);
+        if (cw <= maxPx) {
+            best = std::move(cand);
+            break;
+        }
+    }
+    s_Cache[text] = best;
+    return best;
+}
+
+static bool IsValidFontVal(const RValue& rv) {
+    int k = rv.Kind & 0x0FFFFFF;
+    return (k == VALUE_REAL || k == VALUE_INT32 || k == VALUE_INT64) && rv.AsDouble(-1.0) >= 0.0;
+}
+
+static void DrawDeckPacksHeaderButton(CInstance* drawSelf) {
+    if (g_PacksModalOpen) return;
+
+    SyncDeckCloseButtonPos();
+    double bx1, by1, bx2, by2;
+    GetPacksHeaderBtnRect(bx1, by1, bx2, by2);
+
+    double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    RValue fontBig = Gml::GetGlobalVar("font_big");
+    bool hasFontBig = IsValidFontVal(fontBig);
+    bool pendingChanges = HasPendingPackToggleChanges();
+    bool btnHot = PointInRect(mx, my, bx1, by1, bx2, by2);
+    bool mbHeld = Gml::CallBuiltin("mouse_check_button", {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
+
+    bool pressed = (g_PacksPressedBtnId == 1 && mbHeld && btnHot);
+    bool hovered = (btnHot && (g_PacksPressedBtnId == 0 || g_PacksPressedBtnId == 1) && !pressed);
+    int subImg = pressed ? 2 : (hovered ? 1 : 0);
+    double txtCol = pressed ? GmlRgb(159, 160, 137) : (hovered ? GmlRgb(255, 255, 255) : GmlRgb(192, 192, 192));
+
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+    Gml::CallBuiltin("draw_sprite_ext", {
+        RValue::FromDouble(static_cast<double>(SPR_S_SMALLBUTTON)),
+        RValue::FromDouble(static_cast<double>(subImg)),
+        RValue::FromDouble(bx1),
+        RValue::FromDouble(by1),
+        RValue::FromDouble(1.0),
+        RValue::FromDouble(1.0),
+        RValue::FromDouble(0.0),
+        RValue::FromDouble(16777215.0),
+        RValue::FromDouble(1.0)
+    }, drawSelf, drawSelf);
+
+    if (hasFontBig) {
+        Gml::CallBuiltin("draw_set_font", {fontBig});
+    }
+    Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)}); // fa_center
+    Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)}); // fa_middle
+    Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(txtCol)});
+    Gml::CallBuiltin("draw_text", {
+        RValue::FromDouble((bx1 + bx2) * 0.5),
+        RValue::FromDouble(by1 + 8.0 + (pressed ? 1.0 : 0.0)),
+        Gml::InternString("PACKS")
+    });
+
+    if (pendingChanges) {
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(235, 178, 72))});
+        Gml::CallBuiltin("draw_rectangle", {
+            RValue::FromDouble(bx2 - 7.0), RValue::FromDouble(by1 + 2.0),
+            RValue::FromDouble(bx2 - 4.0), RValue::FromDouble(by1 + 5.0),
+            RValue::FromBool(false)
+        });
+    }
+}
+
+void DrawDeckPacksOverlay(bool drawToGui) {
+    if (!g_DeckMenuActive || !g_PacksModalOpen) return;
+
+    CInstance* drawSelf = Gml::GlobalInst();
+    RValue prevColor  = Gml::CallBuiltin("draw_get_color", {});
+    RValue prevAlpha  = Gml::CallBuiltin("draw_get_alpha", {});
+    RValue prevHalign = Gml::CallBuiltin("draw_get_halign", {});
+    RValue prevValign = Gml::CallBuiltin("draw_get_valign", {});
+    RValue prevFont   = Gml::CallBuiltin("draw_get_font", {});
+
+    auto drawRect = [](double x1, double y1, double x2, double y2, bool outline, double col) {
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(col)});
+        Gml::CallBuiltin("draw_rectangle", {
+            RValue::FromDouble(x1), RValue::FromDouble(y1),
+            RValue::FromDouble(x2), RValue::FromDouble(y2),
+            RValue::FromBool(outline)
+        });
+    };
+
+    double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
+    bool mbHeld = Gml::CallBuiltin("mouse_check_button", {RValue::FromDouble(1.0)}).AsDouble() > 0.5;
+    RValue fontBig = Gml::GetGlobalVar("font_big");
+    RValue fontMid = Gml::GetGlobalVar("font_mid");
+    bool hasFontBig = IsValidFontVal(fontBig);
+    bool hasFontMid = IsValidFontVal(fontMid);
+
+    const double colBlack   = GmlRgb(0, 0, 0);
+    const double colWhite   = GmlRgb(255, 255, 255);
+    const double colSilver  = GmlRgb(190, 188, 180);
+    const double colDimText = GmlRgb(128, 126, 120);
+    const double colGold    = GmlRgb(184, 152, 84);
+    const double colAmber   = GmlRgb(235, 178, 72);
+    const double colCardOn  = GmlRgb(48, 49, 48);
+    const double colCardOff = GmlRgb(36, 37, 36);
+    const double colBordOn  = GmlRgb(98, 100, 95);
+    const double colBordOff = GmlRgb(66, 68, 64);
+
+    // 1. Render the scrollable pack list into g_PacksScrollSurf (466x287) before compositing the 500x340 window
+    bool hasListSurf = EnsurePacksScrollSurface();
+    if (hasListSurf) {
+        Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_PacksScrollSurf))});
+        Gml::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+
+        if (g_AllDiscoveredPacks.empty()) {
+            if (hasFontBig) Gml::CallBuiltin("draw_set_font", {fontBig});
+            Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
+            Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)});
+            Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colSilver)});
+            Gml::CallBuiltin("draw_text", {
+                RValue::FromDouble(PACKS_LIST_W * 0.5),
+                RValue::FromDouble(PACKS_LIST_H * 0.5),
+                Gml::InternString("NO PACKS FOUND IN ASSETS\\CUSTOMCARD\\PACKS")
+            });
+        } else {
+            double scrollInt = round(g_PacksScrollY);
+            for (size_t i = 0; i < g_AllDiscoveredPacks.size(); ++i) {
+                const LoadedPackInfo& pack = g_AllDiscoveredPacks[i];
+                double ly = 6.0 + static_cast<double>(i) * PACKS_ROW_PITCH - scrollInt;
+                if (ly + PACKS_ROW_H < 0.0 || ly > PACKS_LIST_H) continue;
+
+                bool rowPendingDiff = (pack.pendingEnabled != pack.enabled);
+                bool chkHot = PointInRect(mx, my,
+                                          PACKS_LIST_X + 390.0, PACKS_LIST_Y + ly + 12.0,
+                                          PACKS_LIST_X + 460.0, PACKS_LIST_Y + ly + PACKS_ROW_H - 4.0);
+
+                double panelTint = pack.pendingEnabled ? 16777215.0 : GmlRgb(165, 165, 165);
+                double tanFill   = pack.pendingEnabled ? GmlRgb(129, 89, 56) : GmlRgb(83, 58, 36);
+                double infoBg    = colBlack;
+                double infoTrim  = rowPendingDiff ? colGold : (pack.pendingEnabled ? GmlRgb(88, 60, 38) : GmlRgb(62, 46, 32));
+                double metaCol   = pack.pendingEnabled ? GmlRgb(220, 186, 118) : colSilver;
+                double descCol   = pack.pendingEnabled ? GmlRgb(224, 220, 212) : colDimText;
+
+                // Native Camp Supply ornamental panel: top filigree (458x13, orig 2,2) + seamless tan body + bottom filigree (458x7, orig 0,0)
+                Gml::CallBuiltin("draw_sprite_ext", {
+                    RValue::FromDouble(static_cast<double>(SPR_S_ITEMPANELDECORTOP)),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(6.0),
+                    RValue::FromDouble(ly + 2.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(panelTint),
+                    RValue::FromDouble(1.0)
+                }, drawSelf, drawSelf);
+                drawRect(4.0, ly + 13.0, 461.0, ly + 46.0, false, tanFill);
+                Gml::CallBuiltin("draw_sprite_ext", {
+                    RValue::FromDouble(static_cast<double>(SPR_S_ITEMPANELDECORBOT)),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(4.0),
+                    RValue::FromDouble(ly + 47.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(panelTint),
+                    RValue::FromDouble(1.0)
+                }, drawSelf, drawSelf);
+
+                // Pack name centered inside the right-hand filigree cutout (sprite x=220..395, center 307.5 -> local 311.5)
+                char headerBuf[160];
+                snprintf(headerBuf, sizeof(headerBuf), "%s",
+                         TruncateLabel(pack.name, 26).c_str());
+                if (hasFontBig) Gml::CallBuiltin("draw_set_font", {fontBig});
+                Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
+                Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)});
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colBlack)});
+                Gml::CallBuiltin("draw_text", {
+                    RValue::FromDouble(312.5),
+                    RValue::FromDouble(ly + 4.5),
+                    Gml::InternString(headerBuf)
+                });
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(pack.pendingEnabled ? colWhite : colSilver)});
+                Gml::CallBuiltin("draw_text", {
+                    RValue::FromDouble(311.5),
+                    RValue::FromDouble(ly + 3.5),
+                    Gml::InternString(headerBuf)
+                });
+
+                // Left icon: 31x31 pure black inset flush with info box (ly+15..ly+45), 1:1 integer-snapped icon
+                drawRect(12.0, ly + 15.0, 42.0, ly + 45.0, false, colBlack);
+
+                if (pack.iconSpr >= 0) {
+                    double sw = Gml::CallBuiltin("sprite_get_width",  {RValue::FromDouble(static_cast<double>(pack.iconSpr))}).AsDouble(29.0);
+                    double sh = Gml::CallBuiltin("sprite_get_height", {RValue::FromDouble(static_cast<double>(pack.iconSpr))}).AsDouble(29.0);
+                    if (sw < 1.0) sw = 1.0;
+                    if (sh < 1.0) sh = 1.0;
+                    double sc = (sw <= 31.0 && sh <= 31.0) ? 1.0 : std::min(29.0 / sw, 29.0 / sh);
+                    double dx = floor(12.0 + (31.0 - sw * sc) * 0.5);
+                    double dy = floor(ly + 15.0 + (31.0 - sh * sc) * 0.5);
+                    Gml::CallBuiltin("draw_sprite_ext", {
+                        RValue::FromDouble(static_cast<double>(pack.iconSpr)),
+                        RValue::FromDouble(0.0),
+                        RValue::FromDouble(dx),
+                        RValue::FromDouble(dy),
+                        RValue::FromDouble(sc),
+                        RValue::FromDouble(sc),
+                        RValue::FromDouble(0.0),
+                        RValue::FromDouble(pack.pendingEnabled ? 16777215.0 : GmlRgb(140, 140, 140)),
+                        RValue::FromDouble(1.0)
+                    }, drawSelf, drawSelf);
+                }
+
+                // Middle recessed dark info slot (x=50..388, y=ly+15..ly+45)
+                drawRect(50.0, ly + 15.0, 388.0, ly + 45.0, false, colBlack);
+                drawRect(51.0, ly + 16.0, 387.0, ly + 44.0, false, infoBg);
+                drawRect(51.0, ly + 16.0, 387.0, ly + 44.0, true, infoTrim);
+
+                // Line 1: version + counts + author (or DISABLED), fitted to info box width
+                if (hasFontMid) Gml::CallBuiltin("draw_set_font", {fontMid});
+                else if (hasFontBig) Gml::CallBuiltin("draw_set_font", {fontBig});
+                std::string verPrefix;
+                if (!pack.version.empty()) {
+                    const std::string& rawVer = pack.version;
+                    size_t start = (rawVer[0] == 'v' || rawVer[0] == 'V') ? 1 : 0;
+                    verPrefix = "V" + rawVer.substr(start) + "  -  ";
+                }
+                char metaBuf[192];
+                if (pack.enabled) {
+                    const char* cardWord  = (pack.cardCount == 1)  ? "CARD"  : "CARDS";
+                    const char* enemyWord = (pack.enemyCount == 1) ? "ENEMY" : "ENEMIES";
+                    if (pack.enemyCount > 0 && !pack.author.empty()) {
+                        snprintf(metaBuf, sizeof(metaBuf), "%s%d %s, %d %s  -  BY %s",
+                                 verPrefix.c_str(), pack.cardCount, cardWord, pack.enemyCount, enemyWord,
+                                 TruncateLabel(pack.author, 20).c_str());
+                    } else if (pack.enemyCount > 0) {
+                        snprintf(metaBuf, sizeof(metaBuf), "%s%d %s, %d %s",
+                                 verPrefix.c_str(), pack.cardCount, cardWord, pack.enemyCount, enemyWord);
+                    } else if (!pack.author.empty()) {
+                        snprintf(metaBuf, sizeof(metaBuf), "%s%d %s  -  BY %s",
+                                 verPrefix.c_str(), pack.cardCount, cardWord, TruncateLabel(pack.author, 24).c_str());
+                    } else {
+                        snprintf(metaBuf, sizeof(metaBuf), "%s%d %s",
+                                 verPrefix.c_str(), pack.cardCount, cardWord);
+                    }
+                } else {
+                    if (!pack.author.empty()) {
+                        snprintf(metaBuf, sizeof(metaBuf), "%sDISABLED  -  BY %s",
+                                 verPrefix.c_str(), TruncateLabel(pack.author, 24).c_str());
+                    } else {
+                        snprintf(metaBuf, sizeof(metaBuf), "%sDISABLED", verPrefix.c_str());
+                    }
+                }
+                std::string metaShort = FitTextToWidth(metaBuf, 324.0);
+                Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(0.0)});
+                Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(0.0)});
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(metaCol)});
+                Gml::CallBuiltin("draw_text", {
+                    RValue::FromDouble(56.0),
+                    RValue::FromDouble(ly + 18.0),
+                    Gml::InternString(metaShort.c_str())
+                });
+
+                // Line 2: description fitted to the full width of the black info box (x=56..380)
+                std::string desc = pack.description.empty() ? pack.id : pack.description;
+                std::string descShort = FitTextToWidth(desc, 324.0);
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(descCol)});
+                Gml::CallBuiltin("draw_text", {
+                    RValue::FromDouble(56.0),
+                    RValue::FromDouble(ly + 31.0),
+                    Gml::InternString(descShort.c_str())
+                });
+
+                // Right native checkbox toggle (17x17, frames 0/1/2 unchecked, 3/4/5 checked)
+                bool chkPressed = (g_PacksPressedBtnId == 100 + static_cast<int>(i) && mbHeld && chkHot);
+                int chkSub = pack.pendingEnabled ? (chkPressed ? 5 : (chkHot ? 4 : 3)) : (chkPressed ? 2 : (chkHot ? 1 : 0));
+                Gml::CallBuiltin("draw_sprite_ext", {
+                    RValue::FromDouble(static_cast<double>(SPR_S_CHECKBOX)),
+                    RValue::FromDouble(static_cast<double>(chkSub)),
+                    RValue::FromDouble(416.0),
+                    RValue::FromDouble(ly + 17.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(16777215.0),
+                    RValue::FromDouble(1.0)
+                }, drawSelf, drawSelf);
+
+                const char* statusTxt = rowPendingDiff ? "PENDING" : (pack.pendingEnabled ? "ON" : "OFF");
+                double statusCol      = rowPendingDiff ? colAmber  : (pack.pendingEnabled ? colWhite : colSilver);
+                if (hasFontMid) Gml::CallBuiltin("draw_set_font", {fontMid});
+                Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
+                Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)});
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colBlack)});
+                Gml::CallBuiltin("draw_text", {
+                    RValue::FromDouble(425.5),
+                    RValue::FromDouble(ly + 42.0),
+                    Gml::InternString(statusTxt)
+                });
+                Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(statusCol)});
+                Gml::CallBuiltin("draw_text", {
+                    RValue::FromDouble(424.5),
+                    RValue::FromDouble(ly + 41.0),
+                    Gml::InternString(statusTxt)
+                });
+            }
+        }
+
+        Gml::CallBuiltin("surface_reset_target", {});
+    }
+
+    // 2. Composite the full native 500x340 window in room coordinates, then blit scaled cleanly to GUI space
+    if (EnsurePacksWindowSurface()) {
+        Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_PacksWindowSurf))});
+        Gml::CallBuiltin("draw_clear_alpha", {RValue::FromDouble(0.0), RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(1.0)});
+
+        // Original Deck Building Menu frame (s_oknokart: weathered stone + dithered brick interior + gold scroll around BACK)
+        Gml::CallBuiltin("draw_sprite_ext", {
+            RValue::FromDouble(static_cast<double>(SPR_S_OKNOKART)),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(1.0),
+            RValue::FromDouble(1.0),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(16777215.0),
+            RValue::FromDouble(1.0)
+        }, drawSelf, drawSelf);
+
+        // Cover only s_oknokart's baked 3-number counter badge (y=291..313), preserving the 1px black border at y=314 and silver bevel at y=315
+        drawRect(195.0, 291.0, 305.0, 313.0, false, GmlRgb(96, 34, 23));
+        drawRect(195.0, 314.0, 305.0, 314.0, false, colBlack);
+
+        if (g_PacksBackFrameSpr >= 0) {
+            Gml::CallBuiltin("draw_sprite_ext", {
+                RValue::FromDouble(static_cast<double>(g_PacksBackFrameSpr)),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(160.0),
+                RValue::FromDouble(290.0),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(16777215.0),
+                RValue::FromDouble(1.0)
+            }, drawSelf, drawSelf);
+        }
+
+        // Always draw s_buildingmenu's grey stone scrollbar track on the right, flush with s_oknokart's black top/bottom borders (y=25..314)
+        Gml::CallBuiltin("draw_sprite_part", {
+            RValue::FromDouble(static_cast<double>(SPR_S_BUILDINGMENU)),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(475.0),
+            RValue::FromDouble(24.0),
+            RValue::FromDouble(19.0),
+            RValue::FromDouble(290.0),
+            RValue::FromDouble(475.0),
+            RValue::FromDouble(25.0)
+        }, drawSelf, drawSelf);
+        drawRect(475.0, 25.0, 475.0, 314.0, false, colBlack);
+
+        // Centered header title matching BUILDING MENU / DECK BUILDING MENU
+        if (hasFontBig) Gml::CallBuiltin("draw_set_font", {fontBig});
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
+        Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colWhite)});
+        Gml::CallBuiltin("draw_text", {
+            RValue::FromDouble(262.0 - g_DeckMenuX),
+            RValue::FromDouble(22.0 - g_DeckMenuY),
+            Gml::InternString("CARD PACKS")
+        });
+
+        // Native top-right crossed-swords close button aligned pixel-for-pixel with the live Deck Menu X button
+        // (hidden while changes are pending so the user applies or reverts them first)
+        bool pendingChanges = HasPendingPackToggleChanges();
+        if (!pendingChanges) {
+            SyncDeckCloseButtonPos();
+            double clsX1, clsY1, clsX2, clsY2;
+            GetPacksCloseBtnRect(clsX1, clsY1, clsX2, clsY2);
+            bool closeHot = PointInRect(mx, my, clsX1, clsY1, clsX2, clsY2);
+            bool closePressed = (g_PacksPressedBtnId == 2 && mbHeld && closeHot);
+            bool closeHovered = (closeHot && (g_PacksPressedBtnId == 0 || g_PacksPressedBtnId == 2) && !closePressed);
+            int closeSub = closePressed ? 2 : (closeHovered ? 1 : 0);
+            Gml::CallBuiltin("draw_sprite_ext", {
+                RValue::FromDouble(static_cast<double>(SPR_S_CLOSEBUTON)),
+                RValue::FromDouble(static_cast<double>(closeSub)),
+                RValue::FromDouble(g_DeckCloseBtnX - g_DeckMenuX),
+                RValue::FromDouble(g_DeckCloseBtnY - g_DeckMenuY),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(16777215.0),
+                RValue::FromDouble(1.0)
+            }, drawSelf, drawSelf);
+        }
+
+        if (hasListSurf) {
+            Gml::CallBuiltin("draw_surface", {
+                RValue::FromDouble(static_cast<double>(g_PacksScrollSurf)),
+                RValue::FromDouble(PACKS_LIST_X - g_DeckMenuX),
+                RValue::FromDouble(PACKS_LIST_Y - g_DeckMenuY)
+            });
+        }
+
+        // Native right-side scrollbar thumb (active s_camp_begunok when scrollable, s_empty_begunok when not)
+        if (g_PacksMaxScrollY > 0.5) {
+            double usableH = std::max(1.0, (DECK_SB_TRACK_Y2 - DECK_SB_TRACK_Y1) - DECK_SB_THUMB_H);
+            double thumbY = round(DECK_SB_TRACK_Y1 + usableH * (g_PacksScrollY / g_PacksMaxScrollY));
+            double localThumbY = std::clamp(thumbY - g_DeckMenuY, 26.0, 278.0);
+            bool thumbHot = PointInRect(mx, my, DECK_SB_X - 1.0, thumbY - 1.0, DECK_SB_X + DECK_SB_W + 1.0, thumbY + DECK_SB_THUMB_H + 1.0);
+            int maxFrames = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(SPR_S_CAMP_BEGUNOK))}).AsInt(1);
+            int subImg = 0;
+            if (g_PacksVScrollDragging && maxFrames >= 3) subImg = 2;
+            else if (thumbHot && maxFrames >= 2)          subImg = 1;
+            Gml::CallBuiltin("draw_sprite_ext", {
+                RValue::FromDouble(static_cast<double>(SPR_S_CAMP_BEGUNOK)),
+                RValue::FromDouble(static_cast<double>(subImg)),
+                RValue::FromDouble(476.0),
+                RValue::FromDouble(localThumbY),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(16777215.0),
+                RValue::FromDouble(1.0)
+            }, drawSelf, drawSelf);
+        } else {
+            Gml::CallBuiltin("draw_sprite_ext", {
+                RValue::FromDouble(static_cast<double>(SPR_S_EMPTY_BEGUNOK)),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(476.0),
+                RValue::FromDouble(26.0),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(1.0),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(16777215.0),
+                RValue::FromDouble(1.0)
+            }, drawSelf, drawSelf);
+        }
+
+        // Bottom status message with 1px shadow for legibility on grey stone
+        char footBuf[128];
+        if (pendingChanges) {
+            snprintf(footBuf, sizeof(footBuf), "CLOSES GAME - RESTART AFTER");
+        } else {
+            snprintf(footBuf, sizeof(footBuf), "%d PACK(S) INSTALLED",
+                     static_cast<int>(g_AllDiscoveredPacks.size()));
+        }
+        if (hasFontMid) Gml::CallBuiltin("draw_set_font", {fontMid});
+        else if (hasFontBig) Gml::CallBuiltin("draw_set_font", {fontBig});
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(colBlack)});
+        Gml::CallBuiltin("draw_text", {
+            RValue::FromDouble(23.0 - g_DeckMenuX),
+            RValue::FromDouble(338.0 - g_DeckMenuY),
+            Gml::InternString(footBuf)
+        });
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(pendingChanges ? colAmber : colWhite)});
+        Gml::CallBuiltin("draw_text", {
+            RValue::FromDouble(22.0 - g_DeckMenuX),
+            RValue::FromDouble(337.0 - g_DeckMenuY),
+            Gml::InternString(footBuf)
+        });
+
+        // Native centered BACK/RESTART button using s_button_long (112x17) matching s_oknokart's baked slot exactly
+        bool backHot = PointInRect(mx, my, PACKS_BACK_X1, PACKS_BACK_Y1, PACKS_BACK_X2, PACKS_BACK_Y2);
+        bool backPressed = (g_PacksPressedBtnId == 3 && mbHeld && backHot);
+        bool backHovered = (backHot && (g_PacksPressedBtnId == 0 || g_PacksPressedBtnId == 3) && !backPressed);
+        int backSub = backPressed ? 2 : (backHovered ? 1 : 0);
+        double backTxtCol = pendingChanges
+            ? (backPressed ? GmlRgb(196, 148, 60) : (backHovered ? GmlRgb(255, 232, 136) : GmlRgb(235, 178, 72)))
+            : (backPressed ? GmlRgb(159, 160, 137) : (backHovered ? colWhite : GmlRgb(192, 192, 192)));
+        Gml::CallBuiltin("draw_sprite_ext", {
+            RValue::FromDouble(static_cast<double>(SPR_S_BUTTON_LONG)),
+            RValue::FromDouble(static_cast<double>(backSub)),
+            RValue::FromDouble(PACKS_BACK_X1 - g_DeckMenuX),
+            RValue::FromDouble(PACKS_BACK_Y1 - g_DeckMenuY),
+            RValue::FromDouble(1.0),
+            RValue::FromDouble(1.0),
+            RValue::FromDouble(0.0),
+            RValue::FromDouble(16777215.0),
+            RValue::FromDouble(1.0)
+        }, drawSelf, drawSelf);
+        if (hasFontBig) Gml::CallBuiltin("draw_set_font", {fontBig});
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
+        Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(1.0)});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(backTxtCol)});
+        Gml::CallBuiltin("draw_text", {
+            RValue::FromDouble((PACKS_BACK_X1 + PACKS_BACK_X2) * 0.5 - g_DeckMenuX),
+            RValue::FromDouble(PACKS_BACK_Y1 - g_DeckMenuY + 8.0 + (backPressed ? 1.0 : 0.0)),
+            Gml::InternString(pendingChanges ? "APPLY" : "BACK")
+        });
+
+        Gml::CallBuiltin("surface_reset_target", {});
+
+        RValue prevTexFilter = Gml::CallBuiltin("gpu_get_texfilter", {});
+        Gml::CallBuiltin("gpu_set_texfilter", {RValue::FromBool(false)});
+        if (!drawToGui) {
+            Gml::CallBuiltin("draw_surface", {
+                RValue::FromDouble(static_cast<double>(g_PacksWindowSurf)),
+                RValue::FromDouble(g_DeckMenuX),
+                RValue::FromDouble(g_DeckMenuY)
+            });
+            ++g_PacksCursorPreDrawCount;
+        } else {
+            double guiW = Gml::CallBuiltin("display_get_gui_width", {}).AsDouble(640.0);
+            double guiH = Gml::CallBuiltin("display_get_gui_height", {}).AsDouble(360.0);
+            double sx = (guiW > 1.0) ? (guiW / 640.0) : 1.0;
+            double sy = (guiH > 1.0) ? (guiH / 360.0) : 1.0;
+            Gml::CallBuiltin("draw_surface_ext", {
+                RValue::FromDouble(static_cast<double>(g_PacksWindowSurf)),
+                RValue::FromDouble(g_DeckMenuX * sx),
+                RValue::FromDouble(g_DeckMenuY * sy),
+                RValue::FromDouble(sx),
+                RValue::FromDouble(sy),
+                RValue::FromDouble(0.0),
+                RValue::FromDouble(16777215.0),
+                RValue::FromDouble(1.0)
+            });
+        }
+        Gml::CallBuiltin("gpu_set_texfilter", {prevTexFilter});
+        g_PacksOverlayDrawnThisFrame = true;
+    }
+
+    Gml::CallBuiltin("draw_set_color",  {prevColor});
+    Gml::CallBuiltin("draw_set_alpha",  {prevAlpha});
+    Gml::CallBuiltin("draw_set_halign", {prevHalign});
+    Gml::CallBuiltin("draw_set_valign", {prevValign});
+    Gml::CallBuiltin("draw_set_font",   {prevFont});
 }
 
 void BlitDeckScrollViewportAndBar() {
@@ -822,16 +1767,16 @@ void BlitDeckScrollViewportAndBar() {
         char numBuf[16];
         Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(159, 160, 137))});
         snprintf(numBuf, sizeof(numBuf), "%d", g_DeckCardMin);
-        Gml::CallBuiltin("draw_text", {RValue::FromDouble(235.0), RValue::FromDouble(317.0), Gml::MakeString(numBuf)});
+        Gml::CallBuiltin("draw_text", {RValue::FromDouble(235.0), RValue::FromDouble(317.0), Gml::InternString(numBuf)});
 
         bool badSum = (g_DeckSum < g_DeckCardMin || g_DeckSum > g_DeckCardMax);
         Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(badSum ? GmlRgb(205, 102, 39) : GmlRgb(255, 255, 255))});
         snprintf(numBuf, sizeof(numBuf), "%d", g_DeckSum);
-        Gml::CallBuiltin("draw_text", {RValue::FromDouble(262.0), RValue::FromDouble(315.0), Gml::MakeString(numBuf)});
+        Gml::CallBuiltin("draw_text", {RValue::FromDouble(262.0), RValue::FromDouble(315.0), Gml::InternString(numBuf)});
 
         Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(159, 160, 137))});
         snprintf(numBuf, sizeof(numBuf), "%d", g_DeckCardMax);
-        Gml::CallBuiltin("draw_text", {RValue::FromDouble(289.0), RValue::FromDouble(317.0), Gml::MakeString(numBuf)});
+        Gml::CallBuiltin("draw_text", {RValue::FromDouble(289.0), RValue::FromDouble(317.0), Gml::InternString(numBuf)});
     }
 
     // Slide Loop Hero's native s_camp_begunok thumb directly on s_buildingmenu's grey stone backdrop
@@ -859,6 +1804,8 @@ void BlitDeckScrollViewportAndBar() {
             RValue::FromDouble(1.0)
         }, drawSelf, drawSelf);
     }
+
+    DrawDeckPacksHeaderButton(drawSelf);
 
     Gml::CallBuiltin("draw_set_color",  {prevColor});
     Gml::CallBuiltin("draw_set_alpha",  {prevAlpha});

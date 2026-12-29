@@ -1,0 +1,34 @@
+{
+    "key": "SynergyTile",
+    "category": "landscape",
+    "deck_weight": 4,
+    "name": "Synergy Tile",
+    "flavor": "Placeholder tile demonstrating adjacency transformation and resource drops.",
+    "lore": [
+        "Placing this tile beside a River or another Landscape Tile triggers an adjacency transformation rule, turning it into a Converted Tile.",
+        "Rules can match vanilla card IDs, custom card keys, or any occupied tile, and can award resource drops when triggered."
+    ],
+    "effects_text": [
+        "• [Placeholder] +6 max HP.",
+        "• [Placeholder] Transforms into Converted Tile next to River or Landscape Tile.",
+        "• [Placeholder] Drops 1 Noticeable change on transform."
+    ],
+    "sprites": {
+        "face": "synergy_card_face.png",
+        "land": "synergy_land.png"
+    },
+    "effects": {
+        "max_hp": 6,
+        "adjacency_transform": {
+            "neighbor_ids": [18],
+            "neighbor_keys": ["LandscapeTile"],
+            "min_neighbors": 1,
+            "result_key": "ConvertedTile",
+            "resource_drop": {
+                "resource": "noticeable_change",
+                "amount": 1
+            }
+        }
+    },
+    "encyclopedia_hidden": true
+}

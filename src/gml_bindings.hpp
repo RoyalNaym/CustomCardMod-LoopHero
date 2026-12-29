@@ -31,6 +31,14 @@ struct GmlValue : public ::RValue {
         return rv;
     }
 
+    static GmlValue FromInt64(long long v) {
+        GmlValue rv;
+        rv.I64 = v;
+        rv.Flags = 0;
+        rv.Kind = VALUE_INT64;
+        return rv;
+    }
+
     static GmlValue FromBool(bool v) {
         GmlValue rv;
         rv.Real = v ? 1.0 : 0.0;
@@ -52,6 +60,14 @@ struct GmlValue : public ::RValue {
         if (k == VALUE_REAL || k == VALUE_BOOL) return Real;
         if (k == VALUE_INT32) return static_cast<double>(I32);
         if (k == VALUE_INT64) return static_cast<double>(I64);
+        return fallback;
+    }
+
+    long long AsInt64(long long fallback = 0) const {
+        int k = Kind & 0x0FFFFFF;
+        if (k == VALUE_INT64) return I64;
+        if (k == VALUE_INT32) return static_cast<long long>(I32);
+        if (k == VALUE_REAL || k == VALUE_BOOL) return static_cast<long long>(Real);
         return fallback;
     }
 
@@ -238,16 +254,34 @@ inline RValue MakeString(const char* s) {
     return rv;
 }
 
+inline RValue InternString(const char* s) {
+    if (!s) s = "";
+    static std::unordered_map<std::string, RValue> s_Interned;
+    auto it = s_Interned.find(s);
+    if (it != s_Interned.end()) {
+        if (it->second.String && it->second.String->m_refCount > 0 && it->second.String->m_refCount < 0x10000000) {
+            it->second.String->m_refCount = 0x10000000;
+        }
+        return it->second;
+    }
+    RValue rv = MakeString(s);
+    if (rv.String && rv.String->m_refCount > 0 && rv.String->m_refCount < 1000) {
+        rv.String->m_refCount = 0x10000000;
+    }
+    s_Interned.emplace(s, rv);
+    return rv;
+}
+
 inline RValue GetGlobalVar(const char* name) {
-    return CallBuiltin("variable_global_get", { MakeString(name) });
+    return CallBuiltin("variable_global_get", { InternString(name) });
 }
 
 inline void SetGlobalVar(const char* name, const RValue& val) {
-    CallBuiltin("variable_global_set", { MakeString(name), val });
+    CallBuiltin("variable_global_set", { InternString(name), val });
 }
 
 inline RValue GetInstVar(double instId, const char* name) {
-    return CallBuiltin("variable_instance_get", { RValue::FromDouble(instId), MakeString(name) });
+    return CallBuiltin("variable_instance_get", { RValue::FromDouble(instId), InternString(name) });
 }
 
 inline RValue GetInstVar(CInstance* inst, const char* name) {
@@ -256,7 +290,7 @@ inline RValue GetInstVar(CInstance* inst, const char* name) {
 }
 
 inline void SetInstVar(double instId, const char* name, const RValue& val) {
-    CallBuiltin("variable_instance_set", { RValue::FromDouble(instId), MakeString(name), val });
+    CallBuiltin("variable_instance_set", { RValue::FromDouble(instId), InternString(name), val });
 }
 
 inline void SetInstVar(CInstance* inst, const char* name, const RValue& val) {

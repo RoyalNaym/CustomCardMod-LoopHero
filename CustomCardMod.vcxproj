@@ -170,9 +170,10 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />
-    <ClCompile Include="src\autotest.cpp" />
     <ClCompile Include="src\card_registry.cpp" />
     <ClCompile Include="src\deck_menu.cpp" />
+    <ClCompile Include="src\dialogue.cpp" />
+    <ClCompile Include="src\encyclopedia.cpp" />
     <ClCompile Include="src\enemy_registry.cpp" />
     <ClCompile Include="src\hooks.cpp" />
     <ClCompile Include="src\main.cpp" />

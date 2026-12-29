@@ -37,6 +37,79 @@ constexpr int BACKIND_GOLDEN    = 4;
 constexpr int FIRST_CUSTOM_CARD_ID = 65;
 constexpr int FIRST_CUSTOM_ENEMY_ID = 100;
 
+enum class ResourceTrigger {
+    OnPlace = 0,
+    Daily,
+    OnPass,
+    OnLoop,
+    OnTransform
+};
+
+struct ResourceDropSpec {
+    ResourceTrigger trigger = ResourceTrigger::OnPlace;
+    int resId = -1;            // 0..23 matching Loop Hero's [res] table
+    std::string resPool;       // Optional vanilla random pool: "simple", "rare", "chunk"
+    int amount = 1;
+    double chance = 1.0;
+    int intervalDays = 1;
+
+    bool IsValid() const {
+        return (resId >= 0 || !resPool.empty()) && amount > 0 && chance > 0.0;
+    }
+};
+
+struct AdjacencyTransformRule {
+    std::vector<int> neighborIds;
+    std::vector<std::string> neighborKeys;
+    bool anyOccupied = false;
+    int minNeighbors = 1;
+    bool includeDiagonals = false;
+    int resultId = -1;
+    std::string resultKey;
+    int neighborResultId = -1;
+    std::string neighborResultKey;
+    bool transformAllMatchingNeighbors = false;
+    bool hasResourceDrop = false;
+    ResourceDropSpec resourceDrop;
+    int soundCardId = -1;
+};
+
+struct RadiusAuraSpec {
+    bool enabled = false;
+    int radius = 1;
+    bool square = true;
+    int spawnCapReduction = 0;
+    double heroMoveSpeed = 0.0;
+    double heroAttackSpeed = 0.0;
+    double heroDefense = 0.0;
+    double heroAttack = 0.0;
+    double heroMagicDamage = 0.0;
+    double heroEvasion = 0.0;
+    double heroCritChance = 0.0;
+    double heroVampirism = 0.0;
+    double heroRegen = 0.0;
+    double enemyAttackSpeed = 0.0;
+    double enemyDamageMult = 1.0;
+    double enemyHpMult = 1.0;
+    double enemyDefenseBonus = 0.0;
+    bool hasAuraColor = false;
+    double auraColorGml = 0.0;
+};
+
+struct BattleJoinSpec {
+    bool enabled = false;
+    int radius = 1;
+    bool square = true;
+    std::string enemyKey;
+    int enemyId = -1;
+    double chance = 1.0;
+    int maxJoins = 1;
+
+    bool IsValid() const {
+        return enabled && enemyId >= 0 && radius >= 1 && chance > 0.0 && maxJoins >= 1;
+    }
+};
+
 struct LoadedPackInfo {
     std::string id;
     std::string name;
@@ -44,7 +117,47 @@ struct LoadedPackInfo {
     std::string version;
     std::string description;
     std::string dirPath;
-    bool enabled = true;
+    std::string iconFile;
+    int iconSpr = -1;
+    bool enabled = true;        // loaded at startup
+    bool pendingEnabled = true; // desired state saved to config.ini
+    int cardCount = 0;
+    int enemyCount = 0;
+};
+
+struct EnemyTraitSpec {
+    std::string name;
+    int minChapter = 1; // 1..4 (compared against global.difficulty + 1)
+    double value = -1.0; // optional override (thickhide/bony value, or impenetrable incoming dmg multiplier)
+};
+
+struct CoinFlipEncounterSpec {
+    bool enabled = false;
+    double headsChance = 0.5;
+    std::string firstHeadsDialogKey;
+    std::string firstTailsDialogKey;
+    std::string repeatHeadsDialogKey;
+    std::string repeatTailsDialogKey;
+    std::string afterFirstDialogKey;
+    bool skipRepeatDialogue = false;
+    std::string bystanderHoistFile;
+    std::string bystanderHeadsFile;
+    std::string bystanderTailsFile;
+    int bystanderHoistSpr = -1;
+    int bystanderHeadsSpr = -1;
+    int bystanderTailsSpr = -1;
+    int flipIdleFrames = 24;
+    int flipHoistFrames = 30;
+    int flipRevealFrames = 24;
+    std::string headsEnemyKey;
+    int headsEnemyId = -1;
+    std::string headsDestroyTileCardKey;
+    int headsDestroyTileCardId = -1;
+    int tailsEnemyId = 7;
+    int tailsCount = 3;
+    int tailsAltEnemyId = 22;
+    double tailsAltChance = 0.12;
+    double tailsAltChanceCh4 = -1.0;
 };
 
 struct CustomEnemyDef {
@@ -87,8 +200,19 @@ struct CustomEnemyDef {
     int    itemBonusLevel = 0;
     int    itemTier       = 1;
 
-    // Optional boolean native combat traits
-    std::vector<std::string> traits;
+    // Optional native combat traits (optionally gated by chapter 1..4)
+    std::vector<EnemyTraitSpec> traits;
+    double customImpenetrableMult = -1.0; // <0 = vanilla variables.ini (0.2 = 80% DR); e.g. 0.8 = 20% DR
+
+    // Optional ramping-crit / crit-linked alternate attack / splash mechanics
+    double critGainPerHit = 0.0;
+    bool   attackAltOnCrit = false;
+    double critSplashRatio = 0.0;
+    bool   critSplashOnEvade = true;
+    std::string customSkillText;
+    int customSkillMinChapter = 1;
+    int customSkillIcon = 31; // s_buffs_skills frame (31 = Heavy Hitter)
+    int customSkillId = -1;
 
     // Resolved sprite file paths, frame counts (0 = auto-infer from PNG width), and runtime sprite indices
     std::string mapIconFile;
@@ -103,9 +227,25 @@ struct CustomEnemyDef {
     int chargeFrames = 0;
     int chargeSpr    = -1;
 
+    std::string appearFile;
+    int appearFrames = 0;
+    int appearSpr    = -1;
+    double appearDropPx = 0.0;
+    int appearFallTicks = 16;
+    int appearLandTicks = 10;
+
     std::string attackFile;
     int attackFrames = 0;
     int attackSpr    = -1;
+
+    std::string attackAltFile;
+    int attackAltFrames = 0;
+    int attackAltSpr    = -1;
+    double attackAltChance = 0.25;
+
+    int battleOriginX = 0;
+    int battleOriginY = 0;
+    bool centerWhenSolo = false;
 
     std::string hurtFile;
     int hurtFrames = 0;
@@ -115,8 +255,50 @@ struct CustomEnemyDef {
     int deathFrames = 0;
     int deathSpr    = -1;
 
+    // Optional custom .ogg or named vanilla audio references
+    std::string appearSoundPath;
+    std::string appearSoundVanillaName;
+    int appearSndId = -1;
+    std::string attackSoundPath;
+    std::string attackSoundVanillaName;
+    int attackSndId = -1;
+    std::string attackAltSoundPath;
+    std::string attackAltSoundVanillaName;
+    int attackAltSndId = -1;
+    std::string hurtSoundPath;
+    std::string hurtSoundVanillaName;
+    int hurtSndId = -1;
+    std::string deathSoundPath;
+    std::string deathSoundVanillaName;
+    int deathSndId = -1;
+
+    // Optional Encyclopedia / Bestiary metadata
+    std::string description;
+    std::vector<std::string> lore;
+    std::string encycloIconFile;
+    int encycloIconSpr = -1;
+    int encycloIconOffsetX = 0;
+    int encycloIconOffsetY = 0;
+    std::string encycloFrameFile;
+    int encycloFrameSpr = -1;
+    int encycloFrameW = 0;
+    int encycloFrameH = 0;
+    int encycloSection = 0; // 0=Common enemies, 1=Bosses, 2=Secret bosses
+    int encycloInitialArticles = 0;
+    int unlockedLoreCount = 0;
+    bool encycloUnlocked = true;
+    bool encycloHidden = false;
+    bool isBystander = false;
+    bool encycloUnlockOnEncounter = false;
+    bool encounteredEver = false;
+    int killCount = 0;
+    CoinFlipEncounterSpec coinFlip;
+
     bool HasRequiredSprites() const {
         return mapIconSpr >= 0 && idleSpr >= 0 && attackSpr >= 0 && deathSpr >= 0;
+    }
+    bool HasCoinFlipEncounter() const {
+        return coinFlip.enabled && coinFlip.headsEnemyId >= 0;
     }
 };
 
@@ -158,6 +340,12 @@ struct CustomCardDef {
     int battleBackdropFrames = 1;
     double battleBackdropFps = 4.0;
     double battleBackdropYOffset = 0.0;
+    int landFrames = 0;          // 0 = auto-infer from PNG width / 25 when w > 25 && (w % 25) == 0 && h == 35
+    double landFps = 4.0;
+    bool landAnimOnWander = false;
+    int landAnimNormalSpr = -1;
+    int landAnimBuildSpr = -1;
+    int landAnimGlowSpr = -1;
     bool isTransformedOnly = false;
     bool inDeck = true;
 
@@ -213,6 +401,10 @@ struct CustomCardDef {
     bool   wanderAllowOccupied = true;
     bool   wanderRestoreOnLeave = true;
     bool   wanderRestoreOnOblivion = true;
+    std::string wanderOccupantEnemyKey;
+    int    wanderOccupantEnemyId = -1;
+    int    wanderOccupantReplenishDays = 4;
+    bool   wanderOccupantReadyOnPlace = true;
     bool   effBattleBackdropAdjacent = false;
 
     // Optional enemy spawner effect (works for custom or vanilla enemy IDs)
@@ -224,11 +416,38 @@ struct CustomCardDef {
     bool   spawnOnPlace = false;
     bool   spawnOnAdjacentRoad = false;
 
+    // Resource drops, loop-completion heal, and adjacency transformations
+    std::vector<ResourceDropSpec> resourceDrops;
+    double effLoopHeal = 0.0;
+    std::vector<AdjacencyTransformRule> adjacencyTransforms;
+
+    // Custom .ogg or named vanilla placement sound, radius auras, and battle join
+    std::string customSoundPath;
+    std::string customSoundVanillaName;
+    int customSoundId = -1;
+    RadiusAuraSpec radiusAura;
+    BattleJoinSpec battleJoin;
+
+    // Optional Encyclopedia / Bestiary metadata
+    std::string encycloNotes;
+    std::vector<std::string> lore;
+    int encycloInitialArticles = 0;
+    int unlockedLoreCount = 0;
+    bool encycloUnlocked = true;
+    bool encycloHidden = false;
+
+    bool HasAnimatedLand() const { return landAnimNormalSpr >= 0 && landFrames > 1; }
+    bool HasRadiusAura() const { return radiusAura.enabled && radiusAura.radius >= 1; }
+    bool HasBattleJoin() const { return battleJoin.IsValid(); }
     bool HasMegaSprites() const { return megaNormalSpr >= 0; }
     bool HasRoadSprites() const { return roadNormalSpr >= 0; }
     bool HasBattleBackdrop() const { return battleBackdropSpr >= 0; }
     bool HasEnemySpawner() const { return spawnEnemyId >= 0 && spawnIntervalDays >= 1 && spawnChance > 0.0; }
+    bool HasWanderOccupant() const { return effWanderDaily && wanderOccupantEnemyId >= 0; }
 };
+
+// Returned from CodePrePatch to tell CallbackCore to skip the original event.
+constexpr int CC_RETURN_CANCEL = YYTK_DONTCALL;
 
 struct TileFlashEntry {
     int spr = -1;
@@ -304,6 +523,45 @@ struct ActiveWanderer {
     int wanderCardId = -1;
     bool hasUnder = false;
     SavedTileState under;
+    bool occupantReady = true;
+    int occupantCooldownDays = 0;
+    int stepFrame = 0;
+    double occupantInstId = -1.0; // Runtime only; not persisted to disk
+};
+
+struct ActiveCoinFlipBattle {
+    bool active = false;
+    int fightWinId = -1;
+    double roadTileId = -1.0;
+    int triggerEnemyId = -1;
+    int sourceCardId = -1;
+    bool isHeads = false;
+    bool waitingForDialogToOpen = false;
+    bool waitingForDialogToClose = false;
+    int waitOpenFrames = 0;
+    bool enemiesSpawned = false;
+    bool headsEnemyKilled = false;
+    int lastAliveEnemyCount = 0;
+    int headsEnemyId = -1;
+    int tailsEnemyId = 7;
+    int tailsCount = 3;
+    int tailsAltEnemyId = 22;
+    double tailsAltChance = 0.12;
+    std::string afterFirstDialogKey;
+    std::string pendingDialogId;
+    double bystanderInstId = -1.0;
+    int bystanderHoistSpr = -1;
+    int bystanderHeadsSpr = -1;
+    int bystanderTailsSpr = -1;
+    int flipPhase = 0;       // 0=none/dialog-driven, 1=idle_beat, 2=hoist_beat, 3=reveal_beat, 4=done
+    int flipPhaseFrames = 0;
+    int flipIdleFrames = 24;
+    int flipHoistFrames = 30;
+    int flipRevealFrames = 24;
+    bool bystanderDying = false;
+    bool bystanderTempHiddenForArcher = false;
+    double bystanderTempHiddenListId = -1.0;
+    bool bystanderMadeHostile = false;
 };
 
 struct BoardGridInfo {
@@ -358,6 +616,26 @@ constexpr double DECK_BADGE_Y     = 301.0;
 constexpr int    DECK_BADGE_W     = 75;
 constexpr int    DECK_BADGE_H     = 25;
 
+// Header PACKS button (left of native X close button at 466..504) and full-window CARD PACKS overlay
+constexpr double PACKS_BTN_X1     = 414.0;
+constexpr double PACKS_BTN_Y1     = 14.0;
+constexpr double PACKS_BTN_X2     = 461.0;
+constexpr double PACKS_BTN_Y2     = 31.0;
+constexpr double PACKS_LIST_X     = DECK_VP_X1;               // 21.0
+constexpr double PACKS_LIST_Y     = DECK_VP_Y1;               // 36.0
+constexpr double PACKS_LIST_W     = DECK_VP_X2 - DECK_VP_X1;  // 466.0
+constexpr double PACKS_LIST_H     = DECK_VP_H;                // 287.0
+constexpr double PACKS_ROW_H      = 54.0;
+constexpr double PACKS_ROW_PITCH  = 60.0;
+constexpr double PACKS_CLOSE_X1   = 466.0;
+constexpr double PACKS_CLOSE_Y1   = 13.0;
+constexpr double PACKS_CLOSE_X2   = 504.0;
+constexpr double PACKS_CLOSE_Y2   = 32.0;
+constexpr double PACKS_BACK_X1    = 206.0;
+constexpr double PACKS_BACK_Y1    = 329.0;
+constexpr double PACKS_BACK_X2    = 318.0;
+constexpr double PACKS_BACK_Y2    = 346.0;
+
 struct DeckCardEntry {
     double instId = -1.0;
     int cid = -1;
@@ -375,10 +653,98 @@ struct DeckGroupLayout {
     std::vector<DeckCardEntry> cards;
 };
 
+struct StrippedPediaSeenNum {
+    int keyKind = VALUE_INT64;
+    long long keyI64 = 0;
+    int keyI32 = 0;
+    double keyDouble = 0.0;
+    double val = 1.0;
+};
+
+struct CustomSpeakerDef {
+    std::string packId;
+    std::string key;
+    std::string portraitFile;
+    int frames = 0;
+    double fps = 6.0;
+    int originX = 0;
+    int originY = 0;
+    int portraitSpr = -1;
+    std::string talkSoundPath;
+    std::string talkSoundVanillaName;
+    int talkSndId = -1;
+};
+
+enum class DialogueTriggerType {
+    Manual = 0,
+    CardPlace,
+    CardTransform,
+    EnemyEncounter,
+    EnemyKill,
+    CampEnter,
+    ExpeditionStart
+};
+
+struct CustomDialogueLine {
+    int speakerIdx = 0;
+    std::string text;
+};
+
+struct CustomDialogueDef {
+    std::string packId;
+    std::string key;
+    std::string configKey;
+    std::string dialogId;
+    std::string title;
+    std::vector<std::string> speakers;
+    std::vector<CustomDialogueLine> lines;
+    DialogueTriggerType triggerType = DialogueTriggerType::Manual;
+    std::string triggerCardKey;
+    std::string triggerEnemyKey;
+    int triggerCardId = -1;
+    int triggerEnemyId = -1;
+    bool triggerOnce = true;
+    int hotkeyVk = 0;
+    bool seen = false;
+    std::string encycloEnemyKey;
+    std::string encycloCardKey;
+    std::string encycloSlot; // "encounter", "kill", "alt_encounter", "alt_kill", "custom", ""
+    int encycloEnemyId = -1;
+    int encycloCardId = -1;
+    bool encycloUnlockedByDefault = false;
+    bool usesNativeEnemySlot = false;
+    std::vector<std::string> alsoUnlockKeys;
+};
+
+struct EncycloSaveBackup {
+    std::vector<double> trimmedPedia0Values;
+    std::vector<double> trimmedPedia1Values;
+    std::vector<std::pair<std::string, double>> strippedSeenStrKeys;
+    std::vector<StrippedPediaSeenNum> strippedSeenNumKeys;
+    std::vector<std::string> strippedDialoguesOpen;
+};
+
 using FNYYErrorShowDialog = void(__cdecl*)(const char* msg, int bFatal, int a3);
 
 // Shared runtime globals (defined in main.cpp)
+extern std::vector<LoadedPackInfo> g_AllDiscoveredPacks;
 extern std::vector<LoadedPackInfo> g_LoadedPacks;
+extern bool   g_PacksModalOpen;
+extern double g_PacksScrollY;
+extern double g_PacksTargetScrollY;
+extern double g_PacksMaxScrollY;
+extern int    g_PacksScrollSurf;
+extern bool   g_PacksVScrollDragging;
+extern double g_PacksDragGrabOffset;
+extern int    g_PacksCloseCooldownFrames;
+extern bool   g_PacksOverlayDrawnThisFrame;
+extern int    g_PacksCursorPreDrawCount;
+extern int    g_PacksBlockedEventCount;
+extern int    g_PacksCancelledPostCount;
+extern double g_DeckCloseBtnX;
+extern double g_DeckCloseBtnY;
+extern int    g_PacksHoveredControlId;
+extern int    g_PacksPressedBtnId;
 extern std::vector<CustomCardDef> g_CustomCards;
 extern int g_CustomCardMinId;
 extern int g_CustomCardMaxId;
@@ -389,7 +755,52 @@ extern bool g_EnemyAssetsLoaded;
 extern bool g_EnemyTypesSynced;
 extern int g_OrigStatKillListSize;
 extern int g_OrigStatDeathEnemyListSize;
+extern int g_OrigEncycloMonsterCount;
+extern int g_OrigPediaList0Size;
+extern int g_OrigPediaList1Size;
+extern bool g_LoggedEncycloStructure;
+extern int g_EncycloCustomCardDrawCount;
+extern int g_EncycloCustomEnemyDrawCount;
+extern bool g_InEncyclopediaDraw;
+extern double g_ActiveCustomImpenetrableMult;
+extern std::vector<CustomSpeakerDef> g_CustomSpeakers;
+extern std::vector<CustomDialogueDef> g_CustomDialogues;
+extern std::vector<bool> g_PrevDialogueHotkeyDown;
+extern std::string g_QueuedDialogueId;
+extern int g_QueuedDialogueDelayFrames;
+extern std::unordered_set<int> g_DialogSeenFightWinIds;
+extern std::unordered_set<int> g_DialogPendingKillEnemyIds;
+extern bool g_CampEnterDialogueChecked;
+extern bool g_ExpStartDialogueChecked;
+extern int g_CampSettleFrames;
+extern int g_ExpSettleFrames;
+extern int g_CustomDialoguePlayedCount;
+extern int g_CustomSpeakerFaceResolveCount;
+extern CInstance* g_LastCreatedDialogInst;
 extern std::unordered_map<int, int> g_SpawnerTileDayCounter;
+extern std::unordered_map<int, int> g_DailyResourceDayCounter;
+extern double g_AnimTileElapsedSec;
+extern int g_BlankLandSpr;
+extern int g_AnimTileDrawMask;
+extern std::vector<int> g_LoadedAudioStreams;
+extern double g_AppliedHeroMoveSpeedAura;
+extern int g_LastJoinedFightWinId;
+extern int g_LastBattleJoinedCount;
+struct EnemyCritState {
+    double trackedCritChan = 0.0; // Loop Hero native 0.0..1.0 fraction
+    bool swingActive = false;
+    bool swingIsCrit = false;
+};
+
+extern std::unordered_map<int, int> g_EnemyLastHurtCount;
+extern std::unordered_set<int> g_EnemyPlayedDeathSnd;
+extern std::unordered_map<int, EnemyCritState> g_EnemyCritState;
+extern bool g_InCustomSplashDamage;
+extern int g_CustomSplashTriggeredCount;
+extern int g_CustomCritResetCount;
+extern double g_LastCustomCritBaseDmg;
+extern double g_LastCustomCritMult;
+extern double g_LastCustomCritSplashDmg;
 
 extern bool g_MainInitAttempted;
 extern bool g_AssetsLoaded;
@@ -445,6 +856,7 @@ extern int    g_GoldenCounterSpr;
 extern int    g_ExtenderTopSpr;
 extern int    g_ExtenderMidSpr;
 extern int    g_ExtenderBotSpr;
+extern int    g_PacksBackFrameSpr;
 extern int    g_BottomBadgeSpr;
 extern bool   g_BottomBadgeAttempted;
 extern int    g_BottomBadgeLiveSurf;
@@ -479,6 +891,25 @@ extern PFUNC_YYGMLScript OrigItemRecount;
 extern PFUNC_YYGMLScript OrigEnemyStats;
 extern PFUNC_YYGMLScript OrigNewUnitBuffs;
 extern PFUNC_YYGMLScript OrigEnemyGetTypes;
+extern PFUNC_YYGMLScript OrigResourceGet;
+extern PFUNC_YYGMLScript OrigCampHeal;
+extern PFUNC_YYGMLScript OrigEnemySpawnDirection;
+extern PFUNC_YYGMLScript OrigEnemySummon;
+extern PFUNC_YYGMLScript OrigRangeEnemyCreate;
+extern PFUNC_YYGMLScript OrigIsEntryUnlocked;
+extern PFUNC_YYGMLScript OrigEncyclopediaDraw;
+extern PFUNC_YYGMLScript OrigEncyclopediaDrawEnemySprite;
+extern PFUNC_YYGMLScript OrigDrawSetFont;
+extern PFUNC_YYGMLScript OrigFileIniKeyExists;
+extern PFUNC_YYGMLScript OrigFileIniReadString;
+extern PFUNC_YYGMLScript OrigFileIniReadReal;
+extern PFUNC_YYGMLScript OrigFileIniSectionExists;
+extern PFUNC_YYGMLScript OrigDialogFaces;
+extern PFUNC_YYGMLScript OrigDialog;
+extern PFUNC_YYGMLScript OrigEncycloLineDraw;
+extern PFUNC_YYGMLScript OrigHeroDamage;
+extern PFUNC_YYGMLScript OrigEnemyDamage;
+extern PFUNC_YYGMLScript OrigSkillText;
 extern bool g_SuppressCustomItemStats;
 extern bool g_InItemRecount;
 extern FNYYErrorShowDialog OrigYYErrorShowDialog;
@@ -486,6 +917,8 @@ extern FNYYErrorShowDialog OrigYYErrorShowDialog;
 extern bool g_AutoTestActive;
 extern bool g_AutoTestBlockDiskWrites;
 extern int  g_AutoTestYYErrorCount;
+extern int  g_AutoTestForceCoinFlip;
+extern ActiveCoinFlipBattle g_ActiveCoinFlipBattle;
 
 extern int  g_BattleBackdropDrawnCount;
 extern int  g_LastBattleBackdropCardId;
@@ -494,6 +927,9 @@ extern bool g_LoggedFightWinGeom;
 
 // Cross-module declarations: card_registry.cpp
 void DiscoverEnabledPacks();
+void LoadPackIconSprites();
+void SavePackEnabledConfig(const LoadedPackInfo& pack);
+bool HasPendingPackToggleChanges();
 std::string ResolvePackAssetPath(const std::string& relFile, const std::string& jsonDir, const std::string& packDir);
 CustomCardDef* FindCustomCard(int cid);
 CustomCardDef* FindCustomCardByKey(const std::string& key, const std::string& preferPackId = "");
@@ -525,6 +961,12 @@ void StripCustomIdsFromCardsOpened(std::vector<double>* removedOut);
 void RestoreIdsToCardsOpened(const std::vector<double>& ids);
 void EnsureCustomCardsInCardsOpened();
 void LoadCustomSprites();
+bool ResolveSoundReference(const std::string& raw, const std::string& jsonDir, const std::string& packDir,
+                           std::string& outFilePath, std::string& outVanillaName);
+int LoadCustomOrVanillaSound(const std::string& filePath, const std::string& vanillaName);
+void PlayCustomOrVanillaSound(int sndId);
+void UnloadCustomAudioStreams();
+int ParseHotkeyVk(const JsonValue* v);
 
 // Cross-module declarations: enemy_registry.cpp
 CustomEnemyDef* FindCustomEnemy(int eid);
@@ -536,6 +978,10 @@ void EnsureEnemyStatListsCoverCustomEnemies();
 void RestoreEnemyStatListsOriginalSize();
 void ApplyCustomEnemyStats(CInstance* self, const CustomEnemyDef& def);
 RValue* __cdecl HookEnemyStats(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookSkillText(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+double ResolveCustomImpenetrableMultForInst(CInstance* self);
+int EnsureCustomEnemyEncycloFrameSprite(CustomEnemyDef& def);
+void ClearEnemyCritState();
 void ResolveCardEnemySpawners();
 
 // Cross-module declarations: tile_mechanics.cpp
@@ -565,9 +1011,37 @@ void RehydrateExpeditionOnLoad(CInstance* caller);
 void ReconcileOblivionedWanderers(CInstance* caller);
 void ProcessDailyWanderers(CInstance* caller);
 bool CheckAndFormMegaFeatures(CInstance* caller);
-double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile);
+double SpawnEnemyOnRoadTile(double roadTileId, int enemyId, int maxPerTile, bool ignoreSpawnCap = false);
+void RemoveMapEnemyFromTile(double roadTileId, double enemyInstId);
+void SyncWandererOccupantOnTile(int tileIntId, bool isRoad, const CustomCardDef& wDef, ActiveWanderer& aw);
+void DestroyWandererTileAt(double roadTileId, CInstance* caller);
+void OnBattleStartCoinFlip(CInstance* fightWin);
+void TickActiveCoinFlipBattle(CInstance* caller);
+void TriggerBystanderDeathOnHeadsKill();
+bool IsCoinFlipBystanderHostile();
+void HideBystanderDuringRangeAllyStep();
+void RestoreBystanderAfterRangeAllyStep();
+void ResetActiveCoinFlipBattle();
+void StartCustomEnemyAppearAnim(CInstance* self, const CustomEnemyDef& def);
+void TickCustomEnemyAppearAnims();
+void ClearCustomEnemyAppearAnims();
 int TriggerOnPlaceEnemySpawn(double tileId, const CustomCardDef& def);
 void ProcessDailyEnemySpawners();
+int ComputeAnimatedTileFrame(const CustomCardDef& def, int tileInstId = -1);
+bool TriggerResourceDrop(CInstance* caller, const ResourceDropSpec& spec, double wx, double wy);
+void ProcessResourceDropsForTile(CInstance* caller, double tid, const CustomCardDef& def, ResourceTrigger trigger);
+void ProcessDailyResourceDrops(CInstance* caller);
+void ProcessOnLoopCompleted(CInstance* caller);
+bool ProcessAdjacencyTransforms(CInstance* caller);
+bool TileWithinRadius(int gx1, int gy1, int gx2, int gy2, int radius, bool square);
+int ComputeCustomSpawnCapReductionAt(int gx, int gy);
+double ComputeHeroMoveSpeedAuraAt(int gx, int gy);
+void SyncHeroMoveSpeedAura(bool forceStrip = false);
+void ApplyBattleEnemyAuras(CInstance* fightEnemyInst);
+int ProcessBattleJoinOnFightStart(CInstance* fightWinInst);
+void UpdateFrameRoadAuraOverlay();
+void ResetFrameRoadAuraOverlay();
+void DrawCustomRoadAuraOverlay(CInstance* roadInst);
 
 // Cross-module declarations: deck_menu.cpp
 bool PointInRect(double px, double py, double x1, double y1, double x2, double y2);
@@ -578,6 +1052,13 @@ void CaptureDeckMenuGroups();
 void UpdateDeckVerticalScrollInput();
 void BeginDeckScrollSurfaceFrame(CInstance* menuInst);
 void BlitDeckScrollViewportAndBar();
+void DrawDeckPacksOverlay(bool drawToGui);
+bool RequestCleanGameRestart();
+void SyncDeckCloseButtonPos();
+void GetPacksHeaderBtnRect(double& x1, double& y1, double& x2, double& y2);
+void GetPacksCloseBtnRect(double& x1, double& y1, double& x2, double& y2);
+bool PlayUiButtonSound(bool isClick);
+void ApplyDeckVerticalPositions();
 void EnsureCustomDeckCardsInCampMenu();
 void SpawnCustomCardInHand(const CustomCardDef& def);
 
@@ -597,6 +1078,11 @@ RValue* __cdecl HookCardDeckShuffle(CInstance* self, CInstance* other, RValue* r
 RValue* __cdecl HookCalcDeck(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 RValue* __cdecl HookSaveGame(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 RValue* __cdecl HookSndCrd(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookCampHeal(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookEnemySpawnDirection(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookHeroDamage(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookEnemyDamage(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookFileIniReadReal(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr);
 int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr);
 
@@ -608,13 +1094,67 @@ void MakeBuildAndGlowRgba(const std::vector<uint8_t>& rgba, int w, int h,
                           std::vector<uint8_t>& outBuild, std::vector<uint8_t>& outGlow);
 bool LiftRoadFrame0ToLand25x35(const std::vector<uint8_t>& roadRgba, int rw, int rh,
                                std::vector<uint8_t>& outLand);
+bool ExtractStripFrame0Rgba(const std::vector<uint8_t>& stripRgba, int stripW, int stripH,
+                            int frameW, std::vector<uint8_t>& outFrame0);
+bool FitRgbaIntoCanvas(const std::vector<uint8_t>& srcRgba, int srcW, int srcH,
+                       int dstW, int dstH, std::vector<uint8_t>& outRgba);
+void FlipRgbaHorizontal(std::vector<uint8_t>& rgba, int w, int h);
+bool Crop1to1IntoCanvas(const std::vector<uint8_t>& srcRgba, int srcW, int srcH,
+                        int dstW, int dstH, std::vector<uint8_t>& outRgba,
+                        int cropOffsetX = 0, int cropOffsetY = 0);
 std::string CreateTempPngPath(const char* tag);
 bool WriteTransparentTempPng(int w, int h, std::string& outPath);
 
-// Cross-module declarations: autotest.cpp
+// Cross-module declarations: encyclopedia.cpp
+void SyncEncyclopediaLists();
+void StripCustomEncyclopediaSaveData(EncycloSaveBackup& backup);
+void RestoreCustomEncyclopediaSaveData(const EncycloSaveBackup& backup);
+RValue* __cdecl HookIsEntryUnlocked(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookEncyclopediaDraw(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookEncyclopediaDrawEnemySprite(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookFileIniKeyExists(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookFileIniReadString(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+void PostPatchEncycloButtonOther10(CInstance* self);
+void PostPatchEncycloRazdelOpenOther10(CInstance* self);
+std::string NormalizeGmlText(const std::string& raw);
+
+// Cross-module declarations: dialogue.cpp
+void LoadCustomSpeakerDefs();
+void LoadCustomDialogueDefs();
+void ResolveDialogueTargets();
+void LoadCustomSpeakerAssets();
+CustomSpeakerDef* FindCustomSpeaker(const std::string& tag);
+CustomDialogueDef* FindCustomDialogueByDialogId(const std::string& dialogId);
+CustomDialogueDef* FindCustomDialogueByKey(const std::string& key, const std::string& preferPackId = "");
+bool MatchCustomDialogueIniSection(const char* section);
+bool MatchCustomDialogueIniKey(const char* section, const char* key, bool& outFound, std::string& outVal);
+RValue* __cdecl HookFileIniSectionExists(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+RValue* __cdecl HookDialogFaces(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
+void SyncCustomDialoguesOpenList();
+void StripCustomDialoguesOpen(EncycloSaveBackup& backup);
+void RestoreCustomDialoguesOpen(const EncycloSaveBackup& backup);
+void QueueCustomDialogue(const std::string& dialogId, int delayFrames = 0);
+void MarkCustomDialogueSeen(CustomDialogueDef& def, bool saveToDisk = true);
+bool LaunchCustomDialogueNow(CustomDialogueDef& def);
+void OnCardPlacedDialogue(int cardId);
+void OnCardTransformedDialogue(int resultCardId);
+void OnBattleStartDialogue(CInstance* fightWin);
+void OnCustomEnemyDiedInBattle(int enemyId);
+void OnCampTickDialogues();
+void OnExpeditionTickDialogues();
+void ResetExpeditionDialogueState();
+void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double argY);
+
+// Cross-module declarations: DevTools/autotest.cpp (compiled only when CUSTOMCARD_ENABLE_AUTOTEST is defined)
+#ifdef CUSTOMCARD_ENABLE_AUTOTEST
 void AutoTestEarlyDetect();
 void AutoTestInit();
 void AutoTestOnEvent(const char* eventName, CInstance* selfInst);
+#else
+inline void AutoTestEarlyDetect() {}
+inline void AutoTestInit() {}
+inline void AutoTestOnEvent(const char*, CInstance*) {}
+#endif
 
 // Cross-module declarations: main.cpp
 bool IsYYToolkitInitComplete();

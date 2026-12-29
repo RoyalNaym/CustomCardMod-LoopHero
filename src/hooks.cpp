@@ -9,8 +9,21 @@ static CInstance* g_FlippedDoubleShiftInst = nullptr;
 static double g_SavedDoubleShift = 0.0;
 static std::unordered_map<int, double> g_PairedCardBaseDepth;
 
+struct AnimTileDrawSwap {
+    CInstance* inst = nullptr;
+    const CustomCardDef* def = nullptr;
+    int origSpr = -1;
+    int origGlow = -1;
+    int origChb = -1;
+};
+static AnimTileDrawSwap g_AnimDrawSwap;
+static std::unordered_set<int> g_EnemyWasAttacking;
+
+static const char* g_LastCallbackEvent = nullptr;
+
 void __cdecl HookYYErrorShowDialog(const char* msg, int bFatal, int a3) {
-    Gml::Log(CLR_RED, "GML YYError_ShowDialog (fatal=%d, a3=%d): %s", bFatal, a3, msg ? msg : "<null>");
+    Gml::Log(CLR_RED, "GML YYError_ShowDialog (fatal=%d, a3=%d, lastEvent=%s): %s",
+              bFatal, a3, g_LastCallbackEvent ? g_LastCallbackEvent : "<null>", msg ? msg : "<null>");
     ++g_AutoTestYYErrorCount;
     if (OrigYYErrorShowDialog) {
         OrigYYErrorShowDialog(msg, bFatal, a3);
@@ -20,13 +33,184 @@ void __cdecl HookYYErrorShowDialog(const char* msg, int bFatal, int a3) {
 // ---------------------------------------------------------------------------
 // Detoured GML scripts
 // ---------------------------------------------------------------------------
+RValue* __cdecl HookFileIniReadReal(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
+    if (argc >= 3 && args && args[1] && args[2]) {
+        const char* sec = args[1]->AsCStr();
+        const char* key = args[2]->AsCStr();
+        if (sec && key && strcmp(sec, "enemy_skills") == 0 && strcmp(key, "impenetrable") == 0) {
+            double customMult = ResolveCustomImpenetrableMultForInst(self);
+            if (customMult > 0.0) {
+                if (result) *result = RValue::FromDouble(customMult);
+                return result;
+            }
+        }
+    }
+    return OrigFileIniReadReal(self, other, result, argc, args);
+}
+
+RValue* __cdecl HookEnemyDamage(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
+    const CustomEnemyDef* rampDef = nullptr;
+    int instId = -1;
+    double preHp = 0.0;
+    double preMag = 0.0;
+    double prevImpMult = g_ActiveCustomImpenetrableMult;
+    if (self && Gml::GetInstVar(self, "object_index").AsInt(-1) == OBJ_O_FIGHT_ENEMY) {
+        int eid = Gml::GetInstVar(self, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
+            if (def->customImpenetrableMult > 0.0) {
+                g_ActiveCustomImpenetrableMult = def->customImpenetrableMult;
+            }
+            if (def->critGainPerHit > 0.0) {
+                rampDef = def;
+                instId = Gml::InstanceId(self);
+                preHp = Gml::GetInstVar(self, "hp").AsDouble(0.0);
+                preMag = Gml::GetInstVar(self, "hpmag").AsDouble(0.0);
+            }
+        }
+    }
+
+    RValue* ret = OrigEnemyDamage(self, other, result, argc, args);
+    g_ActiveCustomImpenetrableMult = prevImpMult;
+
+    if (rampDef && instId > 0 &&
+        Gml::CallBuiltin("instance_exists", {RValue::FromDouble(static_cast<double>(instId))}).AsDouble() > 0.5) {
+        double postHp = Gml::GetInstVar(self, "hp").AsDouble(0.0);
+        double postMag = Gml::GetInstVar(self, "hpmag").AsDouble(0.0);
+        if (postHp < preHp - 1e-6 || postMag < preMag - 1e-6) {
+            auto stIt = g_EnemyCritState.find(instId);
+            if (stIt == g_EnemyCritState.end()) {
+                EnemyCritState init{};
+                init.trackedCritChan = rampDef->critChance;
+                stIt = g_EnemyCritState.emplace(instId, init).first;
+            }
+            stIt->second.trackedCritChan = std::min(1.0, stIt->second.trackedCritChan + rampDef->critGainPerHit);
+            if (!stIt->second.swingActive) {
+                Gml::SetInstVar(self, "critchan", RValue::FromDouble(stIt->second.trackedCritChan));
+            }
+            Gml::Log(CLR_AQUA, "[Combat] %s hit taken (hp %.1f->%.1f) -> critchan=%.0f%%",
+                      rampDef->name.c_str(), preHp, postHp, stIt->second.trackedCritChan * 100.0);
+        }
+    }
+    return ret;
+}
+
+RValue* __cdecl HookHeroDamage(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
+    double preTarget   = (argc >= 1 && args && args[0]) ? args[0]->AsDouble(-1.0) : -1.0;
+    double preBaseDmg  = (argc >= 2 && args && args[1]) ? args[1]->AsDouble(0.0) : 0.0;
+    RValue preMagicArg = (argc >= 4 && args && args[3]) ? *args[3] : RValue::FromDouble(0.0);
+    double preCritMult = (argc >= 5 && args && args[4]) ? args[4]->AsDouble(1.0) : 1.0;
+    RValue preSrcArg   = (argc >= 6 && args && args[5]) ? *args[5] : RValue::FromDouble(0.0);
+    double preIsDirect = (argc >= 7 && args && args[6]) ? args[6]->AsDouble(0.0) : 0.0;
+
+    RValue* ret = OrigHeroDamage(self, other, result, argc, args);
+    if (g_InCustomSplashDamage || !self || argc < 7 || !args) {
+        return ret;
+    }
+
+    if (preIsDirect < 0.5) {
+        return ret;
+    }
+
+    if (Gml::GetInstVar(self, "object_index").AsInt(-1) != OBJ_O_FIGHT_ENEMY) {
+        return ret;
+    }
+
+    int eid = Gml::GetInstVar(self, "enemy").AsInt(-1);
+    const CustomEnemyDef* def = FindCustomEnemy(eid);
+    if (!def || def->critSplashRatio <= 0.0) {
+        return ret;
+    }
+
+    int instId = Gml::InstanceId(self);
+    auto stIt = g_EnemyCritState.find(instId);
+    bool isCritSwing = (stIt != g_EnemyCritState.end() && stIt->second.swingActive && stIt->second.swingIsCrit);
+    if (!isCritSwing) {
+        return ret;
+    }
+
+    if (preCritMult <= 0.0) preCritMult = 1.0;
+    double fullCritDmg = preBaseDmg * preCritMult;
+    double splashDmg   = fullCritDmg * def->critSplashRatio;
+    g_LastCustomCritBaseDmg   = preBaseDmg;
+    g_LastCustomCritMult      = preCritMult;
+    g_LastCustomCritSplashDmg = splashDmg;
+
+    if (splashDmg <= 0.0 || Gml::GetGlobalVar("HP").AsDouble(0.0) <= 0.0) {
+        return ret;
+    }
+
+    int fwCnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0);
+    if (fwCnt <= 0) {
+        return ret;
+    }
+    double fwId = Gml::CallBuiltin("instance_find", {
+        RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW)), RValue::FromDouble(0.0)
+    }).AsDouble(-1.0);
+    if (fwId <= 0.0) {
+        return ret;
+    }
+    double heroList = Gml::GetInstVar(fwId, "hero_list").AsDouble(-1.0);
+    if (!DsListExists(heroList)) {
+        return ret;
+    }
+
+    auto isHeroSideUnitAlive = [](double uid) -> bool {
+        if (uid <= 0.0) return false;
+        if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(uid)}).AsDouble() < 0.5) return false;
+        bool hasHp = Gml::CallBuiltin("variable_instance_exists", {
+            RValue::FromDouble(uid), Gml::InternString("hp")
+        }).AsDouble(0.0) > 0.5;
+        if (hasHp) {
+            return Gml::GetInstVar(uid, "hp").AsDouble(0.0) > 0.0;
+        }
+        return Gml::GetGlobalVar("HP").AsDouble(0.0) > 0.0;
+    };
+
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(heroList)}).AsInt(0);
+    std::vector<double> splashTargets;
+    splashTargets.reserve(static_cast<size_t>(sz));
+    for (int i = 0; i < sz; ++i) {
+        double u = Gml::CallBuiltin("ds_list_find_value", {
+            RValue::FromDouble(heroList), RValue::FromDouble(static_cast<double>(i))
+        }).AsDouble(-1.0);
+        if (u <= 0.0 || fabs(u - preTarget) < 0.5) continue;
+        if (!isHeroSideUnitAlive(u)) continue;
+        splashTargets.push_back(u);
+    }
+
+    int splashed = 0;
+    if (!splashTargets.empty()) {
+        g_InCustomSplashDamage = true;
+        for (double u : splashTargets) {
+            if (!isHeroSideUnitAlive(u)) continue;
+            RValue sa0 = RValue::FromDouble(u);
+            RValue sa1 = RValue::FromDouble(splashDmg);
+            RValue sa2 = RValue::FromDouble(0.0); // dodgeable, matches pugalo_hitall
+            RValue sa3 = preMagicArg;
+            RValue sa4 = RValue::FromDouble(1.0); // 1.0x multiplier (already scaled by fullCritDmg; avoids duplicate crit banner)
+            RValue sa5 = preSrcArg;
+            RValue sa6 = RValue::FromDouble(0.0); // AoE splash (matches pugalo_hitall)
+            RValue* sArgv[7] = {&sa0, &sa1, &sa2, &sa3, &sa4, &sa5, &sa6};
+            RValue sRes;
+            OrigHeroDamage(self, other, &sRes, 7, sArgv);
+            ++splashed;
+            ++g_CustomSplashTriggeredCount;
+        }
+        g_InCustomSplashDamage = false;
+    }
+
+    Gml::Log(CLR_AQUA, "[Combat] %s Heavy Slam crit slam (base=%.1f x%.2f = %.1f) splashed %.1f to %d other unit(s) in hero_list.",
+              def->name.c_str(), preBaseDmg, preCritMult, fullCritDmg, splashDmg, splashed);
+    return ret;
+}
+
 RValue* __cdecl HookTextsAll(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
     if (argc >= 2 && args && args[0] && args[1]) {
         const char* section = args[0]->AsCStr();
         const CustomCardDef* def = FindCustomCard(args[1]->AsInt(-9999));
         if (section && def) {
             if (strcmp(section, "card") == 0) {
-                RValue nameVal = Gml::MakeString(def->name.c_str());
+                RValue nameVal = Gml::InternString(def->name.c_str());
                 Gml::SetInstVar(self, "name", nameVal);
                 if (result) *result = nameVal;
                 return result;
@@ -221,6 +405,32 @@ CustomBoardStatTotals ComputeCustomBoardStatTotals() {
         tot.skeletonLevel   += def->effSkeletonLevel   * mult;
         tot.skeletonQuality += def->effSkeletonQuality * mult;
         tot.lootLevel       += def->effLootLevel       * mult;
+    }
+
+    // Dynamic hero-stat radius auras applied while the Hero stands on an in-radius road tile
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0) {
+        double heroRoad = GetHeroCurrentRoadTileId();
+        if (heroRoad > 0.0) {
+            double htx = Gml::GetInstVar(heroRoad, "x").AsDouble(0.0);
+            double hty = Gml::GetInstVar(heroRoad, "y").AsDouble(0.0);
+            int hgx = static_cast<int>(lround((htx - g_BoardGrid.originX) / 25.0));
+            int hgy = static_cast<int>(lround((hty - g_BoardGrid.originY) / 25.0));
+            for (const auto& t : tiles) {
+                const CustomCardDef* def = FindCustomCard(t.ridx);
+                if (!def || !def->HasRadiusAura()) continue;
+                if (def->HasMegaSprites() && t.state != 4) continue;
+                if (!TileWithinRadius(t.gx, t.gy, hgx, hgy, def->radiusAura.radius, def->radiusAura.square)) continue;
+                const auto& ra = def->radiusAura;
+                tot.attackSpeed += ra.heroAttackSpeed;
+                tot.defense     += ra.heroDefense;
+                tot.attack      += ra.heroAttack;
+                tot.magicDamage += ra.heroMagicDamage;
+                tot.evasion     += ra.heroEvasion;
+                tot.critChance  += ra.heroCritChance;
+                tot.vampirism   += ra.heroVampirism;
+                tot.regen       += ra.heroRegen;
+            }
+        }
     }
     return tot;
 }
@@ -483,12 +693,15 @@ RValue* __cdecl HookSaveGame(CInstance* self, CInstance* other, RValue* result, 
     RestoreCampListOriginalSize();
     std::vector<double> strippedOpened;
     StripCustomIdsFromCardsOpened(&strippedOpened);
+    EncycloSaveBackup encycloBackup;
+    StripCustomEncyclopediaSaveData(encycloBackup);
 
     bool heroAlive = (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0);
     CInstance* target = self ? self : Gml::GlobalInst();
     if (heroAlive && OrigItemRecount && target) {
         // Strip custom item-stat bonuses so save files stay strictly vanilla
         g_SuppressCustomItemStats = true;
+        SyncHeroMoveSpeedAura(true);
         RValue dummy;
         OrigItemRecount(target, target, &dummy, 0, nullptr);
     }
@@ -511,11 +724,13 @@ RValue* __cdecl HookSaveGame(CInstance* self, CInstance* other, RValue* result, 
         g_InItemRecount = true;
         HookItemRecount(target, target, &dummy, 0, nullptr);
         g_InItemRecount = false;
+        SyncHeroMoveSpeedAura(false);
         if (OrigHPmax) {
             OrigHPmax(target, target, &dummy, 0, nullptr);
         }
     }
 
+    RestoreCustomEncyclopediaSaveData(encycloBackup);
     RestoreIdsToCardsOpened(strippedOpened);
     EnsureCampListCoversCustomCards();
     EnsureStatBuildCardListCoversCustomCards();
@@ -532,6 +747,11 @@ RValue* __cdecl HookSndCrd(CInstance* self, CInstance* other, RValue* result, in
             def = g_SwappedDef;
         }
         if (def) {
+            if (def->customSoundId >= 0) {
+                PlayCustomOrVanillaSound(def->customSoundId);
+                if (result) *result = RValue::FromDouble(0.0);
+                return result;
+            }
             *args[0] = RValue::FromDouble(static_cast<double>(def->soundCardId));
             RValue* ret = OrigSndCrd(self, other, result, argc, args);
             *args[0] = RValue::FromDouble(static_cast<double>(cid));
@@ -539,6 +759,50 @@ RValue* __cdecl HookSndCrd(CInstance* self, CInstance* other, RValue* result, in
         }
     }
     return OrigSndCrd(self, other, result, argc, args);
+}
+
+RValue* __cdecl HookEnemySpawnDirection(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
+    struct SavedFirefly {
+        double tid;
+        double origVal;
+    };
+    std::vector<SavedFirefly> saved;
+
+    bool anyCap = false;
+    for (const auto& def : g_CustomCards) {
+        if (def.HasRadiusAura() && def.radiusAura.spawnCapReduction > 0) {
+            anyCap = true;
+            break;
+        }
+    }
+    if (anyCap) {
+        std::vector<BoardTile> roads = CollectBoardTiles(true, false);
+        for (const auto& rt : roads) {
+            int red = ComputeCustomSpawnCapReductionAt(rt.gx, rt.gy);
+            if (red > 0) {
+                double origVal = Gml::GetInstVar(rt.tid, "firefly_effect").AsDouble(0.0);
+                saved.push_back({rt.tid, origVal});
+                Gml::SetInstVar(rt.tid, "firefly_effect", RValue::FromDouble(origVal + static_cast<double>(red)));
+            }
+        }
+    }
+
+    RValue* ret = OrigEnemySpawnDirection(self, other, result, argc, args);
+
+    for (const auto& s : saved) {
+        if (Gml::CallBuiltin("instance_exists", {RValue::FromDouble(s.tid)}).AsDouble() > 0.5) {
+            Gml::SetInstVar(s.tid, "firefly_effect", RValue::FromDouble(s.origVal));
+        }
+    }
+    return ret;
+}
+
+RValue* __cdecl HookCampHeal(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
+    RValue* ret = OrigCampHeal(self, other, result, argc, args);
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0) {
+        ProcessOnLoopCompleted(self);
+    }
+    return ret;
 }
 
 // ---------------------------------------------------------------------------
@@ -549,6 +813,7 @@ int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     CCode* codeObj = std::get<CCode*>(codeEvent->Arguments());
     if (!codeObj || !codeObj->i_pName) return YYTK_INVALIDARG;
     const char* name = codeObj->i_pName;
+    g_LastCallbackEvent = name;
 
     if (!g_MainInitAttempted) {
         bool isInitTrigger =
@@ -586,10 +851,107 @@ int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
 
     CInstance* selfInst = std::get<0>(codeEvent->Arguments());
 
+    if (strcmp(name, "gml_Object_o_camp_deck_menu_Step_0") == 0) {
+        g_DeckMenuActive = true;
+        bool wasBlocked = (g_PacksModalOpen || g_PacksCloseCooldownFrames > 0 || g_PacksPressedBtnId == 1);
+        if (g_DeckLayoutReady) {
+            UpdateDeckVerticalScrollInput();
+        }
+        if (wasBlocked || g_PacksModalOpen || g_PacksCloseCooldownFrames > 0 || g_PacksPressedBtnId == 1) {
+            ++g_PacksBlockedEventCount;
+            Gml::SetGlobalVar("MOUSE_TXT", Gml::InternString(""));
+            if (g_AutoTestActive) {
+                AutoTestOnEvent(name, selfInst);
+            }
+            if (ccAttr) ccAttr->call = CANCELLED;
+            return CC_RETURN_CANCEL;
+        }
+    }
+
+    if (g_DeckMenuActive && g_PacksModalOpen) {
+        if (strcmp(name, "gml_Object_o_camp_deck_menu_Draw_0") == 0) {
+            g_PacksOverlayDrawnThisFrame = false;
+            ++g_PacksBlockedEventCount;
+            if (ccAttr) ccAttr->call = CANCELLED;
+            return CC_RETURN_CANCEL;
+        }
+        if (strcmp(name, "gml_Object_o_deck_card_Draw_0") == 0 ||
+            strcmp(name, "gml_Object_o_deck_switch_button_Draw_0") == 0 ||
+            strcmp(name, "gml_Object_o_menu_close_button_Draw_0") == 0 ||
+            strcmp(name, "gml_Object_o_win_help_Draw_0") == 0 ||
+            strcmp(name, "gml_Object_o_ramka_Draw_0") == 0) {
+            ++g_PacksBlockedEventCount;
+            if (ccAttr) ccAttr->call = CANCELLED;
+            return CC_RETURN_CANCEL;
+        }
+        if (strcmp(name, "gml_Object_o_camp_controller_Draw_64") == 0) {
+            Gml::SetGlobalVar("MOUSE_TXT", Gml::InternString(""));
+            if (g_PacksOverlayDrawnThisFrame) {
+                ++g_PacksBlockedEventCount;
+                if (ccAttr) ccAttr->call = CANCELLED;
+                return CC_RETURN_CANCEL;
+            }
+        }
+    }
+
+    if (g_DeckMenuActive && (g_PacksModalOpen || g_PacksCloseCooldownFrames > 0)) {
+        if (strcmp(name, "gml_Object_o_menu_close_button_Other_10") == 0) {
+            if (g_PacksModalOpen) {
+                g_PacksModalOpen = false;
+                g_PacksVScrollDragging = false;
+                g_PacksCloseCooldownFrames = 4;
+                g_PacksHoveredControlId = 0;
+                g_PacksPressedBtnId = 0;
+                ApplyDeckVerticalPositions();
+                Gml::CallBuiltin("mouse_clear", {RValue::FromDouble(1.0)});
+            }
+            ++g_PacksBlockedEventCount;
+            if (ccAttr) ccAttr->call = CANCELLED;
+            return CC_RETURN_CANCEL;
+        }
+        if (strstr(name, "_Mouse_") != nullptr ||
+            strcmp(name, "gml_Object_o_deck_card_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_deck_card_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_win_help_Step_1") == 0 ||
+            strcmp(name, "gml_Object_o_ramka_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_camp_button_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_camp_resource_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_camp_tile_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_deck_button_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_deck_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_deck_switch_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_base_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_text_button_Alarm_6") == 0 ||
+            strcmp(name, "gml_Object_o_text_button_Alarm_7") == 0 ||
+            strcmp(name, "gml_Object_o_camp_expmenu_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_camp_expmenu_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_camp_expstart_button_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_camp_expstart_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_camp_expsquare_button_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_camp_expsquare_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_camp_perk_menu_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_menuopen_button_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_menuopen_button_Other_10") == 0 ||
+            strcmp(name, "gml_Object_o_opt_button_Step_0") == 0 ||
+            strcmp(name, "gml_Object_o_opt_button_Step_2") == 0 ||
+            strcmp(name, "gml_Object_o_opt_button_Other_10") == 0) {
+            ++g_PacksBlockedEventCount;
+            if (ccAttr) ccAttr->call = CANCELLED;
+            return CC_RETURN_CANCEL;
+        }
+    }
+
     if (strcmp(name, "gml_Object_o_camp_deck_menu_Other_10") == 0) {
         EnsureCampListCoversCustomCards();
         SyncAllCustomCardsInGlobalDeck();
         EnsureCustomCardsInCardsOpened();
+    } else if (strcmp(name, "gml_Object_o_camp_encyclo_Create_0") == 0 ||
+               strcmp(name, "gml_Object_o_camp_encyclo_Other_10") == 0) {
+        SyncEncyclopediaLists();
+    } else if (strcmp(name, "gml_Object_o_camp_controller_Step_0") == 0) {
+        if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO))}).AsInt(0) > 0) {
+            g_AnimTileElapsedSec += (1.0 / 60.0);
+        }
     } else if (strcmp(name, "gml_Object_o_deck_card_Draw_0") == 0) {
         if (g_DeckMenuActive && g_DeckLayoutReady && selfInst) {
             double cardDouble = Gml::GetInstVar(selfInst, "card_double").AsDouble(0.0);
@@ -606,15 +968,22 @@ int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             Gml::CallBuiltin("surface_set_target", {RValue::FromDouble(static_cast<double>(g_DeckScrollSurf))});
             g_DeckCardTargetPushed = true;
         }
+    } else if (strcmp(name, "gml_Object_o_cursor_Draw_73") == 0) {
+        if (g_DeckMenuActive && g_PacksModalOpen) {
+            DrawDeckPacksOverlay(false);
+        }
     } else if (strcmp(name, "gml_Object_o_deck_card_Mouse_4") == 0) {
         if (g_DeckMenuActive && g_DeckLayoutReady) {
             double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
             double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
             bool inBadge = PointInRect(mx, my, DECK_BADGE_X, DECK_BADGE_Y + 8.0, DECK_BADGE_X + DECK_BADGE_W, DECK_BADGE_Y + DECK_BADGE_H) ||
                            PointInRect(mx, my, DECK_BADGE_X + 24.0, DECK_BADGE_Y, DECK_BADGE_X + 51.0, DECK_BADGE_Y + DECK_BADGE_H);
-            if (g_DeckVScrollDragging || inBadge || !PointInRect(mx, my, DECK_VP_X1, DECK_VP_Y1, DeckViewportRight(), DECK_VP_Y2)) {
+            double pbx1, pby1, pbx2, pby2;
+            GetPacksHeaderBtnRect(pbx1, pby1, pbx2, pby2);
+            bool inPacksBtn = PointInRect(mx, my, pbx1, pby1, pbx2, pby2);
+            if ((g_PacksModalOpen || g_PacksCloseCooldownFrames > 0 || g_PacksPressedBtnId == 1) || inPacksBtn || g_DeckVScrollDragging || inBadge || !PointInRect(mx, my, DECK_VP_X1, DECK_VP_Y1, DeckViewportRight(), DECK_VP_Y2)) {
                 if (ccAttr) ccAttr->call = CANCELLED;
-                return YYTK_OK;
+                return CC_RETURN_CANCEL;
             }
         }
     } else if (strcmp(name, "gml_Object_o_card_place_Alarm_0") == 0) {
@@ -672,6 +1041,176 @@ int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             }
             g_CheckedTileRemembers.insert(selfIdInt);
         }
+    } else if (strcmp(name, "gml_Object_o_road_Draw_0") == 0 && selfInst) {
+        int objIdx = Gml::GetInstVar(selfInst, "object_index").AsInt(-1);
+        if (objIdx != OBJ_O_ROAD && g_BlankLandSpr >= 0) {
+            int ridx = Gml::GetInstVar(selfInst, "road_index").AsInt(-1);
+            if (const CustomCardDef* def = FindCustomCard(ridx); def && def->HasAnimatedLand()) {
+                g_AnimDrawSwap.inst     = selfInst;
+                g_AnimDrawSwap.def      = def;
+                g_AnimDrawSwap.origSpr  = Gml::GetInstVar(selfInst, "sprite_index").AsInt(SPR_S_LANDS);
+                g_AnimDrawSwap.origGlow = Gml::GetInstVar(selfInst, "spr_glow").AsInt(SPR_S_LANDS_GLOW);
+                g_AnimDrawSwap.origChb  = Gml::GetInstVar(selfInst, "spr_chb").AsInt(SPR_S_LANDS_BUILD);
+
+                // Suppress vanilla static draw (which indexes by road_index instead of img when animated == 0)
+                Gml::SetInstVar(selfInst, "sprite_index", RValue::FromDouble(static_cast<double>(g_BlankLandSpr)));
+                Gml::SetInstVar(selfInst, "spr_glow",     RValue::FromDouble(static_cast<double>(g_BlankLandSpr)));
+                Gml::SetInstVar(selfInst, "spr_chb",      RValue::FromDouble(static_cast<double>(g_BlankLandSpr)));
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_range_enemy_Step_0") == 0 && selfInst) {
+        int eid = Gml::GetInstVar(selfInst, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* edef = FindCustomEnemy(eid); edef && edef->isBystander) {
+            Gml::SetInstVar(selfInst, "turn", RValue::FromDouble(0.0));
+            Gml::SetInstVar(selfInst, "spd",  RValue::FromDouble(0.0));
+            if (g_ActiveCoinFlipBattle.active &&
+                fabs(static_cast<double>(Gml::InstanceId(selfInst)) - g_ActiveCoinFlipBattle.bystanderInstId) < 0.5 &&
+                !IsCoinFlipBystanderHostile()) {
+                double hpMax = Gml::GetInstVar(selfInst, "hpmax").AsDouble(0.0);
+                if (hpMax > 0.0) {
+                    Gml::SetInstVar(selfInst, "hp",        RValue::FromDouble(hpMax));
+                    Gml::SetInstVar(selfInst, "hp_disp",   RValue::FromDouble(hpMax));
+                    Gml::SetInstVar(selfInst, "hurtcount", RValue::FromDouble(0.0));
+                }
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_range_ally_Step_0") == 0 && selfInst) {
+        if (g_ActiveCoinFlipBattle.active && !g_ActiveCoinFlipBattle.enemiesSpawned) {
+            Gml::SetInstVar(selfInst, "turn", RValue::FromDouble(0.0));
+        }
+        if (g_ActiveCoinFlipBattle.active && !IsCoinFlipBystanderHostile() &&
+            g_ActiveCoinFlipBattle.bystanderInstId > 0.0) {
+            HideBystanderDuringRangeAllyStep();
+            bool hasTarg = Gml::CallBuiltin("variable_instance_exists", {
+                RValue::FromDouble(static_cast<double>(Gml::InstanceId(selfInst))),
+                Gml::InternString("targ")
+            }).AsDouble(0.0) > 0.5;
+            if (hasTarg) {
+                double curTarg = Gml::GetInstVar(selfInst, "targ").AsDouble(-4.0);
+                if (fabs(curTarg - g_ActiveCoinFlipBattle.bystanderInstId) < 0.5) {
+                    Gml::SetInstVar(selfInst, "targ", RValue::FromDouble(-4.0));
+                    static bool s_LoggedClearedArcherTarg = false;
+                    if (!s_LoggedClearedArcherTarg) {
+                        s_LoggedClearedArcherTarg = true;
+                        Gml::Log(CLR_AQUA, "[CoinFlip] Cleared Watchtower archer targ pointing at non-hostile bystander.");
+                    }
+                }
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_enemy_Other_11") == 0 && selfInst) {
+        int eid = Gml::GetInstVar(selfInst, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
+            if (def->attackAltOnCrit || def->critGainPerHit > 0.0 || def->critSplashRatio > 0.0) {
+                int instId = Gml::InstanceId(selfInst);
+                auto it = g_EnemyCritState.find(instId);
+                if (it == g_EnemyCritState.end()) {
+                    EnemyCritState init{};
+                    init.trackedCritChan = Gml::GetInstVar(selfInst, "critchan").AsDouble(def->critChance);
+                    it = g_EnemyCritState.emplace(instId, init).first;
+                }
+                EnemyCritState& st = it->second;
+                if (!st.swingActive) {
+                    std::uniform_real_distribution<double> roll01(0.0, 1.0);
+                    bool isCrit = (st.trackedCritChan >= 1.0 - 1e-9) ||
+                                  (st.trackedCritChan > 0.0 && roll01(g_WanderRng) < st.trackedCritChan);
+                    st.swingActive = true;
+                    st.swingIsCrit = isCrit;
+                    if (isCrit) {
+                        if (def->attackAltOnCrit && def->attackAltSpr >= 0) {
+                            RValue altV = RValue::FromDouble(static_cast<double>(def->attackAltSpr));
+                            Gml::SetInstVar(selfInst, "atack",        altV);
+                            Gml::SetInstVar(selfInst, "sprite_index", altV);
+                            Gml::SetInstVar(selfInst, "image_index",  RValue::FromDouble(0.0));
+                        }
+                        Gml::SetInstVar(selfInst, "critchan", RValue::FromDouble(2.0));
+                    } else {
+                        if (def->attackAltOnCrit && def->attackSpr >= 0) {
+                            RValue normV = RValue::FromDouble(static_cast<double>(def->attackSpr));
+                            Gml::SetInstVar(selfInst, "atack", normV);
+                            if (Gml::GetInstVar(selfInst, "sprite_index").AsInt(-1) == def->attackAltSpr) {
+                                Gml::SetInstVar(selfInst, "sprite_index", normV);
+                                Gml::SetInstVar(selfInst, "image_index",  RValue::FromDouble(0.0));
+                            }
+                        }
+                        Gml::SetInstVar(selfInst, "critchan", RValue::FromDouble(0.0));
+                    }
+                }
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_enemy_Other_10") == 0 && selfInst) {
+        int eid = Gml::GetInstVar(selfInst, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
+            int chosenSnd = def->attackSndId;
+            if (def->attackAltOnCrit || def->critGainPerHit > 0.0 || def->critSplashRatio > 0.0) {
+                int instId = Gml::InstanceId(selfInst);
+                auto it = g_EnemyCritState.find(instId);
+                if (it == g_EnemyCritState.end()) {
+                    EnemyCritState init{};
+                    init.trackedCritChan = Gml::GetInstVar(selfInst, "critchan").AsDouble(def->critChance);
+                    it = g_EnemyCritState.emplace(instId, init).first;
+                }
+                EnemyCritState& st = it->second;
+                if (!st.swingActive) {
+                    std::uniform_real_distribution<double> roll01(0.0, 1.0);
+                    bool isCrit = (st.trackedCritChan >= 1.0 - 1e-9) ||
+                                  (st.trackedCritChan > 0.0 && roll01(g_WanderRng) < st.trackedCritChan);
+                    st.swingActive = true;
+                    st.swingIsCrit = isCrit;
+                    if (isCrit) {
+                        if (def->attackAltOnCrit && def->attackAltSpr >= 0) {
+                            RValue altV = RValue::FromDouble(static_cast<double>(def->attackAltSpr));
+                            Gml::SetInstVar(selfInst, "atack",        altV);
+                            Gml::SetInstVar(selfInst, "sprite_index", altV);
+                            Gml::SetInstVar(selfInst, "image_index",  RValue::FromDouble(0.0));
+                        }
+                        Gml::SetInstVar(selfInst, "critchan", RValue::FromDouble(2.0));
+                    } else {
+                        if (def->attackAltOnCrit && def->attackSpr >= 0) {
+                            RValue normV = RValue::FromDouble(static_cast<double>(def->attackSpr));
+                            Gml::SetInstVar(selfInst, "atack", normV);
+                            if (Gml::GetInstVar(selfInst, "sprite_index").AsInt(-1) == def->attackAltSpr) {
+                                Gml::SetInstVar(selfInst, "sprite_index", normV);
+                                Gml::SetInstVar(selfInst, "image_index",  RValue::FromDouble(0.0));
+                            }
+                        }
+                        Gml::SetInstVar(selfInst, "critchan", RValue::FromDouble(0.0));
+                    }
+                }
+                if (st.swingIsCrit && def->attackAltSndId >= 0) {
+                    chosenSnd = def->attackAltSndId;
+                }
+            } else if (def->attackAltSpr >= 0 &&
+                       Gml::GetInstVar(selfInst, "atack").AsInt(-1) == def->attackAltSpr &&
+                       def->attackAltSndId >= 0) {
+                chosenSnd = def->attackAltSndId;
+            }
+            if (chosenSnd >= 0) {
+                PlayCustomOrVanillaSound(chosenSnd);
+                return YYTK_OK;
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_buffs_Alarm_0") == 0 && selfInst) {
+        double targ = Gml::GetInstVar(selfInst, "targ").AsDouble(-1.0);
+        if (targ <= 0.0 || Gml::CallBuiltin("instance_exists", {RValue::FromDouble(targ)}).AsDouble() < 0.5) {
+            if (ccAttr) ccAttr->call = CANCELLED;
+            return CC_RETURN_CANCEL;
+        }
+        int targObj = Gml::GetInstVar(targ, "object_index").AsInt(-1);
+        int eid = Gml::GetInstVar(targ, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* edef = FindCustomEnemy(eid)) {
+            if (edef->isBystander && targObj == OBJ_O_FIGHT_ENEMY) {
+                if (ccAttr) ccAttr->call = CANCELLED;
+                return CC_RETURN_CANCEL;
+            }
+            if (Gml::CallBuiltin("variable_instance_exists", {RValue::FromDouble(targ), Gml::InternString("hp")}).AsDouble(0.0) < 0.5) {
+                if (ccAttr) ccAttr->call = CANCELLED;
+                return CC_RETURN_CANCEL;
+            }
+            RValue tn = Gml::GetInstVar(targ, "txt_name");
+            if ((tn.Kind & 0x0FFFFFF) != VALUE_STRING) {
+                Gml::SetInstVar(targ, "txt_name", Gml::MakeString(edef->name.c_str()));
+            }
+        }
     } else if (strcmp(name, "gml_Object_o_card_Mouse_56") == 0 && selfInst) {
         EnsureStatBuildCardListCoversCustomCards();
         int cid = Gml::GetInstVar(selfInst, "card_index").AsInt(-1);
@@ -699,6 +1238,9 @@ int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
 int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     auto* ccAttr = static_cast<CallbackCoreAttributes*>(rawCCAttr);
     if (ccAttr && ccAttr->call == CANCELLED) {
+        if (g_DeckMenuActive && (g_PacksModalOpen || g_PacksCloseCooldownFrames > 0)) {
+            ++g_PacksCancelledPostCount;
+        }
         return YYTK_OK;
     }
     if (!g_MainInitAttempted) {
@@ -708,6 +1250,7 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     CCode* codeObj = std::get<CCode*>(codeEvent->Arguments());
     if (!codeObj || !codeObj->i_pName) return YYTK_INVALIDARG;
     const char* name = codeObj->i_pName;
+    g_LastCallbackEvent = name;
 
     CInstance* selfInst = std::get<0>(codeEvent->Arguments());
 
@@ -795,6 +1338,9 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                 if (def->convertResultId >= 0 && placedTid > 0.0) {
                     TriggerOnPlaceConvertAdjacent(placedTid, *def, selfInst);
                 }
+                if (placedTid > 0.0 && !def->resourceDrops.empty()) {
+                    ProcessResourceDropsForTile(selfInst, placedTid, *def, ResourceTrigger::OnPlace);
+                }
                 if (def->HasEnemySpawner() && def->spawnOnPlace && placedTid > 0.0) {
                     TriggerOnPlaceEnemySpawn(placedTid, *def);
                 }
@@ -820,9 +1366,12 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                                   px, py, cellVals.mapGridVal, cellVals.roadGridVal, cellVals.roadImgGridVal, cellVals.rememberGridVal);
                     }
                     ActiveWanderer aw{};
-                    aw.wanderCardId   = def->id;
-                    aw.hasUnder       = false;
-                    aw.under.isRoad   = false;
+                    aw.wanderCardId         = def->id;
+                    aw.hasUnder             = false;
+                    aw.occupantReady        = def->wanderOccupantReadyOnPlace;
+                    aw.occupantCooldownDays = def->wanderOccupantReadyOnPlace ? 0 : def->wanderOccupantReplenishDays;
+                    aw.occupantInstId       = -1.0;
+                    aw.under.isRoad         = false;
                     aw.under.gx       = px;
                     aw.under.gy       = py;
                     aw.under.x        = pwx;
@@ -839,9 +1388,11 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                     Gml::Log(CLR_AQUA, "Registered Wandering Tile id=%d (%s) at grid (%d,%d).", placedInt, def->name.c_str(), px, py);
                 }
                 bool formedMega = (def->clusterResultId >= 0) && CheckAndFormMegaFeatures(selfInst);
-                if (!formedMega) {
+                bool transformed = ProcessAdjacencyTransforms(selfInst);
+                if (!formedMega && !transformed) {
                     TriggerBoardStatRecalc(selfInst);
                 }
+                OnCardPlacedDialogue(def->id);
             }
             if (!placedNow && g_MouseCardInst) {
                 int selfId = Gml::InstanceId(g_MouseCardInst);
@@ -856,6 +1407,9 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     } else if (strcmp(name, "gml_Object_o_card_Mouse_56") == 0) {
         if (!g_WandererSavedUnder.empty()) {
             ReconcileOblivionedWanderers(selfInst);
+        }
+        if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_HERO))}).AsInt(0) > 0) {
+            ProcessAdjacencyTransforms(selfInst);
         }
     } else if (strcmp(name, "gml_Object_o_tile_forget_Other_7") == 0) {
         if (!g_WandererSavedUnder.empty()) {
@@ -897,6 +1451,40 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             }
         }
     } else if (strcmp(name, "gml_Object_o_road_Draw_0") == 0 && selfInst) {
+        if (g_AnimDrawSwap.inst && g_AnimDrawSwap.inst == selfInst) {
+            const CustomCardDef* animDef = g_AnimDrawSwap.def;
+            Gml::SetInstVar(selfInst, "sprite_index", RValue::FromDouble(static_cast<double>(g_AnimDrawSwap.origSpr)));
+            Gml::SetInstVar(selfInst, "spr_glow",     RValue::FromDouble(static_cast<double>(g_AnimDrawSwap.origGlow)));
+            Gml::SetInstVar(selfInst, "spr_chb",      RValue::FromDouble(static_cast<double>(g_AnimDrawSwap.origChb)));
+            g_AnimDrawSwap.inst = nullptr;
+            g_AnimDrawSwap.def  = nullptr;
+
+            if (animDef && animDef->HasAnimatedLand()) {
+                int frame = ComputeAnimatedTileFrame(*animDef, Gml::InstanceId(selfInst));
+                if (frame >= 0 && frame < 30) {
+                    g_AnimTileDrawMask |= (1 << frame);
+                }
+                double tx = Gml::GetInstVar(selfInst, "x").AsDouble(0.0);
+                double ty = Gml::GetInstVar(selfInst, "y").AsDouble(0.0);
+                double alpha = Gml::GetInstVar(selfInst, "image_alpha").AsDouble(1.0);
+                if (alpha < 0.0) alpha = 0.0;
+                if (alpha > 1.0) alpha = 1.0;
+
+                Gml::CallBuiltin("draw_sprite_ext", {
+                    RValue::FromDouble(static_cast<double>(animDef->landAnimNormalSpr)),
+                    RValue::FromDouble(static_cast<double>(frame)),
+                    RValue::FromDouble(tx),
+                    RValue::FromDouble(ty),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(1.0),
+                    RValue::FromDouble(0.0),
+                    RValue::FromDouble(16777215.0),
+                    RValue::FromDouble(alpha)
+                }, selfInst, selfInst);
+            }
+        } else {
+            DrawCustomRoadAuraOverlay(selfInst);
+        }
         int selfId = Gml::InstanceId(selfInst);
         auto megaIt = g_MegaTileCardId.find(selfId);
         if (megaIt != g_MegaTileCardId.end()) {
@@ -946,24 +1534,6 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                         g_MegaFlashAlpha.erase(flashIt);
                     }
                 }
-
-                if (def->megaGlowSpr >= 0) {
-                    double mx = Gml::CallBuiltin("device_mouse_x", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-                    double my = Gml::CallBuiltin("device_mouse_y", {RValue::FromDouble(0.0)}).AsDouble(-9999.0);
-                    if (PointInRect(mx, my, tx, ty, tx + 24.0, ty + 24.0)) {
-                        Gml::CallBuiltin("draw_sprite_ext", {
-                            RValue::FromDouble(static_cast<double>(def->megaGlowSpr)),
-                            RValue::FromDouble(static_cast<double>(slice)),
-                            RValue::FromDouble(tx),
-                            RValue::FromDouble(ty),
-                            RValue::FromDouble(1.0),
-                            RValue::FromDouble(1.0),
-                            RValue::FromDouble(0.0),
-                            RValue::FromDouble(16777215.0),
-                            RValue::FromDouble(1.0)
-                        }, selfInst, selfInst);
-                    }
-                }
             }
         }
         if (!g_TileFlashAlpha.empty()) {
@@ -990,6 +1560,89 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                 }
             }
         }
+    } else if (strcmp(name, "gml_Object_o_dialog_Create_0") == 0 && selfInst) {
+        g_LastCreatedDialogInst = selfInst;
+    } else if (strcmp(name, "gml_Object_o_fight_window_Alarm_0") == 0 && selfInst) {
+        OnBattleStartCoinFlip(selfInst);
+        ProcessBattleJoinOnFightStart(selfInst);
+        OnBattleStartDialogue(selfInst);
+    } else if (strcmp(name, "gml_Object_o_fight_range_enemy_Alarm_0") == 0 && selfInst) {
+        int eid = Gml::GetInstVar(selfInst, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* edef = FindCustomEnemy(eid); edef && edef->isBystander) {
+            Gml::SetInstVar(selfInst, "turn", RValue::FromDouble(0.0));
+            Gml::SetInstVar(selfInst, "spd",  RValue::FromDouble(0.0));
+            if (edef->idleSpr >= 0) {
+                Gml::SetInstVar(selfInst, "sprite_index", RValue::FromDouble(static_cast<double>(edef->idleSpr)));
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_camp_encyclo_buttons_Other_10") == 0 && selfInst) {
+        PostPatchEncycloButtonOther10(selfInst);
+    } else if (strcmp(name, "gml_Object_o_camp_encyclo_razdelopen_Other_10") == 0 && selfInst) {
+        PostPatchEncycloRazdelOpenOther10(selfInst);
+    } else if (strcmp(name, "gml_Object_o_fight_enemy_Other_11") == 0 && selfInst) {
+        int eid = Gml::GetInstVar(selfInst, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
+            if (def->attackAltOnCrit || def->critGainPerHit > 0.0 || def->critSplashRatio > 0.0) {
+                int instId = Gml::InstanceId(selfInst);
+                auto it = g_EnemyCritState.find(instId);
+                if (it != g_EnemyCritState.end()) {
+                    EnemyCritState& st = it->second;
+                    if (st.swingIsCrit) {
+                        st.trackedCritChan = def->critChance;
+                        ++g_CustomCritResetCount;
+                    }
+                    st.swingActive = false;
+                    st.swingIsCrit = false;
+                    Gml::SetInstVar(selfInst, "critchan", RValue::FromDouble(st.trackedCritChan));
+                }
+                if (def->attackAltOnCrit && def->attackSpr >= 0) {
+                    Gml::SetInstVar(selfInst, "atack", RValue::FromDouble(static_cast<double>(def->attackSpr)));
+                }
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_enemy_Step_0") == 0 && selfInst) {
+        int eid = Gml::GetInstVar(selfInst, "enemy").AsInt(-1);
+        if (const CustomEnemyDef* def = FindCustomEnemy(eid)) {
+            int instId = Gml::InstanceId(selfInst);
+            if (def->attackAltSpr >= 0 && !def->attackAltOnCrit) {
+                int curSpr = Gml::GetInstVar(selfInst, "sprite_index").AsInt(-1);
+                if (curSpr == def->attackSpr || curSpr == def->attackAltSpr) {
+                    g_EnemyWasAttacking.insert(instId);
+                } else if (curSpr == def->idleSpr && g_EnemyWasAttacking.erase(instId) > 0) {
+                    std::uniform_real_distribution<double> roll01(0.0, 1.0);
+                    int nextAtk = (roll01(g_WanderRng) < def->attackAltChance) ? def->attackAltSpr : def->attackSpr;
+                    Gml::SetInstVar(selfInst, "atack", RValue::FromDouble(static_cast<double>(nextAtk)));
+                }
+            }
+            if (def->hurtSndId >= 0) {
+                int hc = Gml::GetInstVar(selfInst, "hurtcount").AsInt(0);
+                auto it = g_EnemyLastHurtCount.find(instId);
+                if (it == g_EnemyLastHurtCount.end()) {
+                    g_EnemyLastHurtCount[instId] = hc;
+                } else if (hc > it->second) {
+                    it->second = hc;
+                    PlayCustomOrVanillaSound(def->hurtSndId);
+                }
+            }
+            if (def->deathSndId >= 0 && g_EnemyPlayedDeathSnd.find(instId) == g_EnemyPlayedDeathSnd.end()) {
+                int curSpr = Gml::GetInstVar(selfInst, "sprite_index").AsInt(-1);
+                double hp = Gml::GetInstVar(selfInst, "hp").AsDouble(1.0);
+                if ((def->deathSpr >= 0 && curSpr == def->deathSpr) || hp <= 0.0) {
+                    g_EnemyPlayedDeathSnd.insert(instId);
+                    PlayCustomOrVanillaSound(def->deathSndId);
+                    OnCustomEnemyDiedInBattle(eid);
+                }
+            } else if (g_EnemyPlayedDeathSnd.find(instId) == g_EnemyPlayedDeathSnd.end()) {
+                int curSpr = Gml::GetInstVar(selfInst, "sprite_index").AsInt(-1);
+                double hp = Gml::GetInstVar(selfInst, "hp").AsDouble(1.0);
+                if ((def->deathSpr >= 0 && curSpr == def->deathSpr) || hp <= 0.0) {
+                    g_EnemyPlayedDeathSnd.insert(instId);
+                    OnCustomEnemyDiedInBattle(eid);
+                }
+            }
+        }
+    } else if (strcmp(name, "gml_Object_o_fight_range_ally_Step_0") == 0 && selfInst) {
+        RestoreBystanderAfterRangeAllyStep();
     } else if (strcmp(name, "gml_Object_o_fight_window_Draw_0") == 0 && selfInst) {
         DrawCustomBattleBackdrop(selfInst);
     } else if (strcmp(name, "gml_Object_o_hero_Step_0") == 0 && selfInst) {
@@ -1013,7 +1666,27 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                                 TriggerQuickHeal(selfInst, def->effPassHeal);
                                 Gml::Log(CLR_AQUA, "%s pass-through heal: +%.0f HP.", def->name.c_str(), def->effPassHeal);
                             }
+                            if (!def->resourceDrops.empty()) {
+                                ProcessResourceDropsForTile(selfInst, tileId, *def, ResourceTrigger::OnPass);
+                            }
                         }
+                    }
+                    SyncHeroMoveSpeedAura(false);
+                    bool anyHeroAura = false;
+                    for (const auto& cdef : g_CustomCards) {
+                        if (cdef.HasRadiusAura()) {
+                            const auto& ra = cdef.radiusAura;
+                            if (fabs(ra.heroAttackSpeed) > 1e-9 || fabs(ra.heroDefense) > 1e-9 ||
+                                fabs(ra.heroAttack) > 1e-9 || fabs(ra.heroMagicDamage) > 1e-9 ||
+                                fabs(ra.heroEvasion) > 1e-9 || fabs(ra.heroCritChance) > 1e-9 ||
+                                fabs(ra.heroVampirism) > 1e-9 || fabs(ra.heroRegen) > 1e-9) {
+                                anyHeroAura = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (anyHeroAura) {
+                        TriggerBoardStatRecalc(selfInst);
                     }
                 }
             }
@@ -1106,7 +1779,6 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
         if (!g_DeckLayoutReady) {
             CaptureDeckMenuGroups();
         }
-        UpdateDeckVerticalScrollInput();
     } else if (strcmp(name, "gml_Object_o_camp_deck_menu_Draw_0") == 0) {
         BeginDeckScrollSurfaceFrame(selfInst);
     } else if (strcmp(name, "gml_Object_o_deck_card_Draw_0") == 0) {
@@ -1128,6 +1800,9 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
         if (g_DeckMenuActive && !g_DeckSurfaceBlittedThisFrame) {
             BlitDeckScrollViewportAndBar();
             g_DeckSurfaceBlittedThisFrame = true;
+        }
+        if (g_DeckMenuActive && g_PacksModalOpen && !g_PacksOverlayDrawnThisFrame) {
+            DrawDeckPacksOverlay(true);
         }
     } else if (strcmp(name, "gml_Object_o_deck_card_Step_0") == 0 && selfInst) {
         if (g_DeckMenuActive && g_DeckLayoutReady) {
@@ -1205,6 +1880,17 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             g_TileFlashAlpha.clear();
             g_WandererSavedUnder.clear();
             g_SpawnerTileDayCounter.clear();
+            g_DailyResourceDayCounter.clear();
+            g_AnimTileElapsedSec = 0.0;
+            g_AnimTileDrawMask = 0;
+            g_AppliedHeroMoveSpeedAura = 0.0;
+            g_LastJoinedFightWinId = -1;
+            g_LastBattleJoinedCount = 0;
+            g_EnemyLastHurtCount.clear();
+            g_EnemyPlayedDeathSnd.clear();
+            g_EnemyWasAttacking.clear();
+            ClearCustomEnemyAppearAnims();
+            ClearEnemyCritState();
             g_BoardGrid = {};
             g_LoggedBoardGrid = false;
             g_EmptyNotRoadGridVals = {};
@@ -1217,14 +1903,36 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             g_LastBattleBackdropCardId = -1;
             g_BattleBackdropDirty = true;
             g_EnemyTypesSynced = false;
+            ResetExpeditionDialogueState();
+            ResetActiveCoinFlipBattle();
+            ResetFrameRoadAuraOverlay();
         } else {
             if (!g_ExpeditionRehydrated) {
                 EnsureEnemyStatListsCoverCustomEnemies();
                 SyncCustomEnemiesInTypeLists();
                 RehydrateExpeditionOnLoad(selfInst);
             }
+            UpdateFrameRoadAuraOverlay();
+            TickActiveCoinFlipBattle(selfInst);
+            TickCustomEnemyAppearAnims();
+            OnExpeditionTickDialogues();
+            if (!g_EnemyLastHurtCount.empty() || !g_EnemyPlayedDeathSnd.empty() || !g_EnemyWasAttacking.empty() || !g_EnemyCritState.empty()) {
+                if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0) <= 0) {
+                    g_EnemyLastHurtCount.clear();
+                    g_EnemyPlayedDeathSnd.clear();
+                    g_EnemyWasAttacking.clear();
+                    ClearCustomEnemyAppearAnims();
+                    ClearEnemyCritState();
+                }
+            }
             if (!g_WandererSavedUnder.empty()) {
                 ReconcileOblivionedWanderers(selfInst);
+            }
+            if (Gml::GetGlobalVar("road_pause").AsDouble(0.0) < 0.5 &&
+                Gml::GetGlobalVar("menu_open").AsDouble(0.0) < 0.5) {
+                double spdMulty = Gml::GetGlobalVar("spd_multy").AsDouble(1.0);
+                if (spdMulty < 1.0) spdMulty = 1.0;
+                g_AnimTileElapsedSec += (1.0 / 60.0) * spdMulty;
             }
             double curDayTimer = Gml::GetGlobalVar("day_timer").AsDouble(-1.0);
             double dayMax      = Gml::GetGlobalVar("day_timer_max").AsDouble(0.0);
@@ -1233,6 +1941,7 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
                     if (!g_WandererSavedUnder.empty() || HasAnyWandererCardDef()) {
                         ProcessDailyWanderers(selfInst);
                     }
+                    ProcessDailyResourceDrops(selfInst);
                     ProcessDailyEnemySpawners();
                 }
                 g_PrevDayTimer = curDayTimer;
@@ -1255,6 +1964,17 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             g_TileFlashAlpha.clear();
             g_WandererSavedUnder.clear();
             g_SpawnerTileDayCounter.clear();
+            g_DailyResourceDayCounter.clear();
+            g_AnimTileElapsedSec = 0.0;
+            g_AnimTileDrawMask = 0;
+            g_AppliedHeroMoveSpeedAura = 0.0;
+            g_LastJoinedFightWinId = -1;
+            g_LastBattleJoinedCount = 0;
+            g_EnemyLastHurtCount.clear();
+            g_EnemyPlayedDeathSnd.clear();
+            g_EnemyWasAttacking.clear();
+            ClearCustomEnemyAppearAnims();
+            ClearEnemyCritState();
             g_BoardGrid = {};
             g_LoggedBoardGrid = false;
             g_EmptyNotRoadGridVals = {};
@@ -1267,10 +1987,15 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
             g_LastBattleBackdropCardId = -1;
             g_BattleBackdropDirty = true;
             g_EnemyTypesSynced = false;
+            ResetActiveCoinFlipBattle();
+            ResetFrameRoadAuraOverlay();
         }
         if (strcmp(name, "gml_Object_o_camp_controller_Step_0") == 0 &&
             !g_WandererDiskCleanInCamp && heroCount == 0) {
             ClearWandererStateOnDisk();
+        }
+        if (strcmp(name, "gml_Object_o_camp_controller_Step_0") == 0 && heroCount == 0) {
+            OnCampTickDialogues();
         }
     }
 

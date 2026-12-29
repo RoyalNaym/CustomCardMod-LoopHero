@@ -2,7 +2,24 @@
 
 namespace CustomCardMod {
 
+std::vector<LoadedPackInfo> g_AllDiscoveredPacks;
 std::vector<LoadedPackInfo> g_LoadedPacks;
+bool   g_PacksModalOpen = false;
+double g_PacksScrollY = 0.0;
+double g_PacksTargetScrollY = 0.0;
+double g_PacksMaxScrollY = 0.0;
+int    g_PacksScrollSurf = -1;
+bool   g_PacksVScrollDragging = false;
+double g_PacksDragGrabOffset = 0.0;
+int    g_PacksCloseCooldownFrames = 0;
+bool   g_PacksOverlayDrawnThisFrame = false;
+int    g_PacksCursorPreDrawCount = 0;
+int    g_PacksBlockedEventCount = 0;
+int    g_PacksCancelledPostCount = 0;
+double g_DeckCloseBtnX = 487.0;
+double g_DeckCloseBtnY = 14.0;
+int    g_PacksHoveredControlId = 0;
+int    g_PacksPressedBtnId = 0;
 std::vector<CustomCardDef> g_CustomCards;
 int g_CustomCardMinId = FIRST_CUSTOM_CARD_ID;
 int g_CustomCardMaxId = FIRST_CUSTOM_CARD_ID - 1;
@@ -13,7 +30,46 @@ bool g_EnemyAssetsLoaded = false;
 bool g_EnemyTypesSynced = false;
 int g_OrigStatKillListSize = -1;
 int g_OrigStatDeathEnemyListSize = -1;
+int g_OrigEncycloMonsterCount = 59;
+int g_OrigPediaList0Size = -1;
+int g_OrigPediaList1Size = -1;
+bool g_LoggedEncycloStructure = false;
+int g_EncycloCustomCardDrawCount = 0;
+int g_EncycloCustomEnemyDrawCount = 0;
+bool g_InEncyclopediaDraw = false;
+double g_ActiveCustomImpenetrableMult = -1.0;
+std::vector<CustomSpeakerDef> g_CustomSpeakers;
+std::vector<CustomDialogueDef> g_CustomDialogues;
+std::vector<bool> g_PrevDialogueHotkeyDown;
+std::string g_QueuedDialogueId;
+int g_QueuedDialogueDelayFrames = 0;
+std::unordered_set<int> g_DialogSeenFightWinIds;
+std::unordered_set<int> g_DialogPendingKillEnemyIds;
+bool g_CampEnterDialogueChecked = false;
+bool g_ExpStartDialogueChecked = false;
+int g_CampSettleFrames = 0;
+int g_ExpSettleFrames = 0;
+int g_CustomDialoguePlayedCount = 0;
+int g_CustomSpeakerFaceResolveCount = 0;
+CInstance* g_LastCreatedDialogInst = nullptr;
 std::unordered_map<int, int> g_SpawnerTileDayCounter;
+std::unordered_map<int, int> g_DailyResourceDayCounter;
+double g_AnimTileElapsedSec = 0.0;
+int g_BlankLandSpr = -1;
+int g_AnimTileDrawMask = 0;
+std::vector<int> g_LoadedAudioStreams;
+double g_AppliedHeroMoveSpeedAura = 0.0;
+int g_LastJoinedFightWinId = -1;
+int g_LastBattleJoinedCount = 0;
+std::unordered_map<int, int> g_EnemyLastHurtCount;
+std::unordered_set<int> g_EnemyPlayedDeathSnd;
+std::unordered_map<int, EnemyCritState> g_EnemyCritState;
+bool g_InCustomSplashDamage = false;
+int g_CustomSplashTriggeredCount = 0;
+int g_CustomCritResetCount = 0;
+double g_LastCustomCritBaseDmg = 0.0;
+double g_LastCustomCritMult = 0.0;
+double g_LastCustomCritSplashDmg = 0.0;
 
 // Runtime state (main thread only after CoreReady)
 bool g_MainInitAttempted   = false;
@@ -70,6 +126,7 @@ int    g_GoldenCounterSpr = -1;
 int    g_ExtenderTopSpr = -1;
 int    g_ExtenderMidSpr = -1;
 int    g_ExtenderBotSpr = -1;
+int    g_PacksBackFrameSpr = -1;
 int    g_BottomBadgeSpr = -1;
 bool   g_BottomBadgeAttempted = false;
 int    g_BottomBadgeLiveSurf = -1;
@@ -106,7 +163,26 @@ PFUNC_YYGMLScript OrigItemRecount      = nullptr;
 PFUNC_YYGMLScript OrigEnemyStats       = nullptr;
 PFUNC_YYGMLScript OrigNewUnitBuffs     = nullptr;
 PFUNC_YYGMLScript OrigEnemyGetTypes    = nullptr;
-bool g_SuppressCustomItemStats         = false;
+PFUNC_YYGMLScript OrigResourceGet      = nullptr;
+PFUNC_YYGMLScript OrigCampHeal         = nullptr;
+PFUNC_YYGMLScript OrigEnemySpawnDirection = nullptr;
+PFUNC_YYGMLScript OrigEnemySummon      = nullptr;
+PFUNC_YYGMLScript OrigRangeEnemyCreate = nullptr;
+PFUNC_YYGMLScript OrigIsEntryUnlocked   = nullptr;
+PFUNC_YYGMLScript OrigEncyclopediaDraw  = nullptr;
+PFUNC_YYGMLScript OrigEncyclopediaDrawEnemySprite = nullptr;
+PFUNC_YYGMLScript OrigDrawSetFont       = nullptr;
+PFUNC_YYGMLScript OrigFileIniKeyExists  = nullptr;
+PFUNC_YYGMLScript OrigFileIniReadString = nullptr;
+PFUNC_YYGMLScript OrigFileIniReadReal   = nullptr;
+PFUNC_YYGMLScript OrigFileIniSectionExists = nullptr;
+PFUNC_YYGMLScript OrigDialogFaces       = nullptr;
+PFUNC_YYGMLScript OrigDialog            = nullptr;
+PFUNC_YYGMLScript OrigEncycloLineDraw   = nullptr;
+PFUNC_YYGMLScript OrigHeroDamage        = nullptr;
+PFUNC_YYGMLScript OrigEnemyDamage       = nullptr;
+PFUNC_YYGMLScript OrigSkillText         = nullptr;
+bool g_SuppressCustomItemStats          = false;
 bool g_InItemRecount                   = false;
 
 FNYYErrorShowDialog OrigYYErrorShowDialog = nullptr;
@@ -114,6 +190,8 @@ FNYYErrorShowDialog OrigYYErrorShowDialog = nullptr;
 bool g_AutoTestActive = false;
 bool g_AutoTestBlockDiskWrites = false;
 int  g_AutoTestYYErrorCount = 0;
+int  g_AutoTestForceCoinFlip = -1;
+ActiveCoinFlipBattle g_ActiveCoinFlipBattle;
 
 int  g_BattleBackdropDrawnCount = 0;
 int  g_LastBattleBackdropCardId = -1;
@@ -192,9 +270,14 @@ void InitOnMainThread(const char* triggerEvent) {
     LoadCustomEnemyDefs();
     LoadCustomCardDefs();
     ResolveCardEnemySpawners();
+    LoadCustomSpeakerDefs();
+    LoadCustomDialogueDefs();
+    ResolveDialogueTargets();
     LoadConfig();
     LoadCustomSprites();
     LoadCustomEnemySprites();
+    LoadCustomSpeakerAssets();
+    LoadPackIconSprites();
 
     struct HookSpec {
         const char* name;
@@ -214,7 +297,20 @@ void InitOnMainThread(const char* triggerEvent) {
         {"gml_Script___get_tile_normal",   reinterpret_cast<void*>(HookGetTileNormal),   reinterpret_cast<void**>(&OrigGetTileNormal)},
         {"gml_Script___get_tile_chebe",    reinterpret_cast<void*>(HookGetTileChebe),    reinterpret_cast<void**>(&OrigGetTileChebe)},
         {"gml_Script___get_tile_glow",     reinterpret_cast<void*>(HookGetTileGlow),     reinterpret_cast<void**>(&OrigGetTileGlow)},
-        {"gml_Script___enemy_stats",       reinterpret_cast<void*>(HookEnemyStats),      reinterpret_cast<void**>(&OrigEnemyStats)},
+        {"gml_Script___enemy_stats",           reinterpret_cast<void*>(HookEnemyStats),          reinterpret_cast<void**>(&OrigEnemyStats)},
+        {"gml_Script___campheal",              reinterpret_cast<void*>(HookCampHeal),            reinterpret_cast<void**>(&OrigCampHeal)},
+        {"gml_Script___enemy_spawn_direction", reinterpret_cast<void*>(HookEnemySpawnDirection), reinterpret_cast<void**>(&OrigEnemySpawnDirection)},
+        {"gml_Script___is_entry_unlocked",             reinterpret_cast<void*>(HookIsEntryUnlocked),             reinterpret_cast<void**>(&OrigIsEntryUnlocked)},
+        {"gml_Script___encyclopedia_draw",             reinterpret_cast<void*>(HookEncyclopediaDraw),            reinterpret_cast<void**>(&OrigEncyclopediaDraw)},
+        {"gml_Script___encyclopedia_draw_enemysprite", reinterpret_cast<void*>(HookEncyclopediaDrawEnemySprite), reinterpret_cast<void**>(&OrigEncyclopediaDrawEnemySprite)},
+        {"gml_Script_file_ini_key_exists",     reinterpret_cast<void*>(HookFileIniKeyExists),    reinterpret_cast<void**>(&OrigFileIniKeyExists)},
+        {"gml_Script_file_ini_read_string",    reinterpret_cast<void*>(HookFileIniReadString),   reinterpret_cast<void**>(&OrigFileIniReadString)},
+        {"gml_Script_file_ini_read_real",      reinterpret_cast<void*>(HookFileIniReadReal),     reinterpret_cast<void**>(&OrigFileIniReadReal)},
+        {"gml_Script_file_ini_section_exists", reinterpret_cast<void*>(HookFileIniSectionExists), reinterpret_cast<void**>(&OrigFileIniSectionExists)},
+        {"gml_Script___dialog_faces",          reinterpret_cast<void*>(HookDialogFaces),         reinterpret_cast<void**>(&OrigDialogFaces)},
+        {"gml_Script___hero_damage",           reinterpret_cast<void*>(HookHeroDamage),          reinterpret_cast<void**>(&OrigHeroDamage)},
+        {"gml_Script___enemy_damage",          reinterpret_cast<void*>(HookEnemyDamage),         reinterpret_cast<void**>(&OrigEnemyDamage)},
+        {"gml_Script___skill_text",            reinterpret_cast<void*>(HookSkillText),           reinterpret_cast<void**>(&OrigSkillText)},
     };
 
     int installed = 0;
@@ -252,11 +348,17 @@ void InitOnMainThread(const char* triggerEvent) {
     OrigHeroQuickHeal = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___hero_quickheal"));
     OrigNewUnitBuffs  = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___new_unit_buffs"));
     OrigEnemyGetTypes = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___enemy_get_types"));
+    OrigResourceGet      = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___resource_get"));
+    OrigEnemySummon      = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___enemy_summon"));
+    OrigRangeEnemyCreate = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___range_enemy_create"));
+    OrigDrawSetFont      = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___draw_set_font"));
+    OrigDialog           = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___dialog"));
+    OrigEncycloLineDraw  = reinterpret_cast<PFUNC_YYGMLScript>(Gml::FindGmlScript("gml_Script___encyclo_linedraw"));
 
     constexpr int totalSpecs = static_cast<int>(sizeof(specs) / sizeof(specs[0]));
     g_HooksInstalled = (installed == totalSpecs);
     Gml::Log(g_HooksInstalled ? CLR_GREEN : CLR_YELLOW,
-              "Init complete: packs=%d, sprites=%s, enemySprites=%s, detours=%d/%d, yyErrHook=%s, HPmax=%p, QuickHeal=%p, customCards=%d, customEnemies=%d, cardsPerRow=%d",
+              "Init complete: packs=%d, sprites=%s, enemySprites=%s, detours=%d/%d, yyErrHook=%s, HPmax=%p, QuickHeal=%p, ResourceGet=%p, EnemySummon=%p, RangeEnemyCreate=%p, customCards=%d, customEnemies=%d, cardsPerRow=%d",
               static_cast<int>(g_LoadedPacks.size()),
               g_AssetsLoaded ? "OK" : "FAIL",
               g_EnemyAssetsLoaded ? "OK" : "FAIL",
@@ -265,6 +367,9 @@ void InitOnMainThread(const char* triggerEvent) {
               yyErrHookOk ? "OK" : "FAIL",
               reinterpret_cast<void*>(OrigHPmax),
               reinterpret_cast<void*>(OrigHeroQuickHeal),
+              reinterpret_cast<void*>(OrigResourceGet),
+              reinterpret_cast<void*>(OrigEnemySummon),
+              reinterpret_cast<void*>(OrigRangeEnemyCreate),
               static_cast<int>(g_CustomCards.size()),
               static_cast<int>(g_CustomEnemies.size()),
               g_DeckCardsPerRow);
@@ -273,8 +378,15 @@ void InitOnMainThread(const char* triggerEvent) {
 }
 
 void ShutdownMod() {
+    UnloadCustomAudioStreams();
     g_DeckScrollSurf = -1;
+    g_PacksScrollSurf = -1;
+    g_PacksModalOpen = false;
+    g_PacksCloseCooldownFrames = 0;
+    g_PacksOverlayDrawnThisFrame = false;
     g_BottomBadgeSpr = -1;
+    g_BlankLandSpr = -1;
+    g_AnimTileDrawMask = 0;
     g_DeckCardTargetPushed = false;
     Detour::RemoveAll();
     Gml::Shutdown();

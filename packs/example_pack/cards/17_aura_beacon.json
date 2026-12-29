@@ -1,0 +1,42 @@
+{
+    "key": "AuraBeacon",
+    "category": "roadside",
+    "deck_weight": 4,
+    "name": "Aura Beacon",
+    "flavor": "Placeholder roadside tile demonstrating radius auras, battle join, and named vanilla audio.",
+    "encyclopedia_initial_articles": 1,
+    "lore": [
+        "A roadside beacon radiates passive bonuses across nearby tiles, lowering enemy spawn caps and accelerating the Hero's stride and strikes.",
+        "When combat breaks out on an adjacent road tile, its ward summons a Placeholder Fiend into the fray. Every aura and modifier is recalculated live so saves remain vanilla."
+    ],
+    "effects_text": [
+        "• [Placeholder] Radius 2: -1 max enemies on road tiles.",
+        "• [Placeholder] Radius 2: +20% attack speed, +25% move speed.",
+        "• [Placeholder] Radius 2: Enemies deal 15% less damage.",
+        "• [Placeholder] Radius 1: A Placeholder Fiend joins battles."
+    ],
+    "sound": "snd_resources_time_shard",
+    "sprites": {
+        "face": "aura_beacon_face.png",
+        "land": "aura_beacon_land.png"
+    },
+    "effects": {
+        "radius_aura": {
+            "radius": 2,
+            "square": true,
+            "spawn_cap_reduction": 1,
+            "hero_attack_speed": 0.20,
+            "hero_move_speed": 0.25,
+            "enemy_damage_mult": 0.85,
+            "aura_color": "#55AAFF"
+        },
+        "join_adjacent_battle": {
+            "radius": 1,
+            "square": true,
+            "enemy_key": "PlaceholderFiend",
+            "chance": 1.0,
+            "max_joins": 1
+        }
+    },
+    "encyclopedia_hidden": true
+}

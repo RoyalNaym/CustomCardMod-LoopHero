@@ -701,6 +701,228 @@ bool LiftRoadFrame0ToLand25x35(const std::vector<uint8_t>& roadRgba, int rw, int
     return true;
 }
 
+bool ExtractStripFrame0Rgba(const std::vector<uint8_t>& stripRgba, int stripW, int stripH,
+                            int frameW, std::vector<uint8_t>& outFrame0) {
+    outFrame0.clear();
+    if (frameW <= 0 || stripW < frameW || stripH <= 0) return false;
+    size_t needed = static_cast<size_t>(stripW) * static_cast<size_t>(stripH) * 4u;
+    if (stripRgba.size() < needed) return false;
+
+    size_t frameRowBytes = static_cast<size_t>(frameW) * 4u;
+    size_t stripRowBytes = static_cast<size_t>(stripW) * 4u;
+    outFrame0.assign(static_cast<size_t>(stripH) * frameRowBytes, 0);
+    for (int y = 0; y < stripH; ++y) {
+        const uint8_t* srcRow = stripRgba.data() + static_cast<size_t>(y) * stripRowBytes;
+        uint8_t* dstRow = outFrame0.data() + static_cast<size_t>(y) * frameRowBytes;
+        memcpy(dstRow, srcRow, frameRowBytes);
+    }
+    return true;
+}
+
+bool FitRgbaIntoCanvas(const std::vector<uint8_t>& srcRgba, int srcW, int srcH,
+                       int dstW, int dstH, std::vector<uint8_t>& outRgba) {
+    outRgba.clear();
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return false;
+    size_t needed = static_cast<size_t>(srcW) * static_cast<size_t>(srcH) * 4u;
+    if (srcRgba.size() < needed) return false;
+
+    outRgba.assign(static_cast<size_t>(dstW) * static_cast<size_t>(dstH) * 4u, 0);
+
+    int minX = srcW;
+    int minY = srcH;
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < srcH; ++y) {
+        size_t rowOff = static_cast<size_t>(y) * static_cast<size_t>(srcW) * 4u;
+        for (int x = 0; x < srcW; ++x) {
+            uint8_t a = srcRgba[rowOff + static_cast<size_t>(x) * 4u + 3u];
+            if (a > 0) {
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+
+    if (maxX < minX || maxY < minY) {
+        return true;
+    }
+
+    int cropW = maxX - minX + 1;
+    int cropH = maxY - minY + 1;
+    double scaleX = static_cast<double>(dstW) / static_cast<double>(cropW);
+    double scaleY = static_cast<double>(dstH) / static_cast<double>(cropH);
+    double scale = std::min(1.0, std::min(scaleX, scaleY));
+
+    int tw = std::max(1, static_cast<int>(std::round(static_cast<double>(cropW) * scale)));
+    int th = std::max(1, static_cast<int>(std::round(static_cast<double>(cropH) * scale)));
+    if (tw > dstW) tw = dstW;
+    if (th > dstH) th = dstH;
+
+    int ox = (dstW - tw) / 2;
+    int oy = (dstH - th) / 2;
+
+    for (int dy = 0; dy < th; ++dy) {
+        int sy = minY + std::min(cropH - 1, (dy * cropH) / th);
+        size_t srcRow = static_cast<size_t>(sy) * static_cast<size_t>(srcW) * 4u;
+        size_t dstRow = static_cast<size_t>(oy + dy) * static_cast<size_t>(dstW) * 4u;
+        for (int dx = 0; dx < tw; ++dx) {
+            int sx = minX + std::min(cropW - 1, (dx * cropW) / tw);
+            size_t so = srcRow + static_cast<size_t>(sx) * 4u;
+            size_t dof = dstRow + static_cast<size_t>(ox + dx) * 4u;
+            outRgba[dof + 0] = srcRgba[so + 0];
+            outRgba[dof + 1] = srcRgba[so + 1];
+            outRgba[dof + 2] = srcRgba[so + 2];
+            outRgba[dof + 3] = srcRgba[so + 3];
+        }
+    }
+    return true;
+}
+
+void FlipRgbaHorizontal(std::vector<uint8_t>& rgba, int w, int h) {
+    if (w <= 1 || h <= 0) return;
+    size_t needed = static_cast<size_t>(w) * static_cast<size_t>(h) * 4u;
+    if (rgba.size() < needed) return;
+    for (int y = 0; y < h; ++y) {
+        size_t row = static_cast<size_t>(y) * static_cast<size_t>(w) * 4u;
+        for (int x = 0; x < w / 2; ++x) {
+            size_t lo = row + static_cast<size_t>(x) * 4u;
+            size_t hi = row + static_cast<size_t>(w - 1 - x) * 4u;
+            for (size_t c = 0; c < 4u; ++c) {
+                std::swap(rgba[lo + c], rgba[hi + c]);
+            }
+        }
+    }
+}
+
+bool Crop1to1IntoCanvas(const std::vector<uint8_t>& srcRgba, int srcW, int srcH,
+                        int dstW, int dstH, std::vector<uint8_t>& outRgba,
+                        int cropOffsetX, int cropOffsetY) {
+    outRgba.clear();
+    if (srcW <= 0 || srcH <= 0 || dstW <= 0 || dstH <= 0) return false;
+    size_t needed = static_cast<size_t>(srcW) * static_cast<size_t>(srcH) * 4u;
+    if (srcRgba.size() < needed) return false;
+
+    std::vector<uint8_t> work(srcRgba.begin(), srcRgba.begin() + static_cast<ptrdiff_t>(needed));
+    bool hasTransparent = false;
+    for (size_t i = 3; i < needed; i += 4) {
+        if (work[i] == 0) {
+            hasTransparent = true;
+            break;
+        }
+    }
+
+    // If the sprite has an opaque black box background, flood-fill from edges so outlines/eyes stay intact.
+    if (!hasTransparent && work[0] <= 4 && work[1] <= 4 && work[2] <= 4) {
+        std::vector<uint8_t> visited(static_cast<size_t>(srcW) * static_cast<size_t>(srcH), 0);
+        std::vector<int> queue;
+        queue.reserve(static_cast<size_t>(srcW + srcH) * 2u);
+
+        auto TryPush = [&](int x, int y) {
+            if (x < 0 || x >= srcW || y < 0 || y >= srcH) return;
+            size_t idx = static_cast<size_t>(y) * static_cast<size_t>(srcW) + static_cast<size_t>(x);
+            if (visited[idx]) return;
+            size_t po = idx * 4u;
+            if (work[po + 0] <= 4 && work[po + 1] <= 4 && work[po + 2] <= 4) {
+                visited[idx] = 1;
+                work[po + 3] = 0;
+                queue.push_back(static_cast<int>(idx));
+            }
+        };
+
+        for (int x = 0; x < srcW; ++x) {
+            TryPush(x, 0);
+            TryPush(x, srcH - 1);
+        }
+        for (int y = 0; y < srcH; ++y) {
+            TryPush(0, y);
+            TryPush(srcW - 1, y);
+        }
+
+        size_t head = 0;
+        while (head < queue.size()) {
+            int cur = queue[head++];
+            int cx = cur % srcW;
+            int cy = cur / srcW;
+            TryPush(cx - 1, cy);
+            TryPush(cx + 1, cy);
+            TryPush(cx, cy - 1);
+            TryPush(cx, cy + 1);
+        }
+    }
+
+    int minX = srcW;
+    int minY = srcH;
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < srcH; ++y) {
+        size_t rowOff = static_cast<size_t>(y) * static_cast<size_t>(srcW) * 4u;
+        for (int x = 0; x < srcW; ++x) {
+            if (work[rowOff + static_cast<size_t>(x) * 4u + 3u] > 0) {
+                if (x < minX) minX = x;
+                if (y < minY) minY = y;
+                if (x > maxX) maxX = x;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+
+    outRgba.assign(static_cast<size_t>(dstW) * static_cast<size_t>(dstH) * 4u, 0);
+    if (maxX < minX || maxY < minY) {
+        return true;
+    }
+
+    int cropW = maxX - minX + 1;
+    int cropH = maxY - minY + 1;
+
+    int srcX0 = 0;
+    int dstX0 = 0;
+    int copyW = 0;
+    if (cropW <= dstW) {
+        srcX0 = minX;
+        dstX0 = std::max(0, std::min(dstW - cropW, (dstW - cropW) / 2 - cropOffsetX));
+        copyW = cropW;
+    } else {
+        srcX0 = std::max(0, std::min(srcW - dstW, minX + (cropW - dstW) / 2 + cropOffsetX));
+        dstX0 = 0;
+        copyW = dstW;
+    }
+
+    int srcY0 = 0;
+    int dstY0 = 0;
+    int copyH = 0;
+    if (cropH <= dstH) {
+        srcY0 = minY;
+        int baseDstY0 = (dstH - cropH <= 2) ? ((dstH - cropH) / 2) : (dstH - cropH - 1);
+        dstY0 = std::max(0, std::min(dstH - cropH, baseDstY0 - cropOffsetY));
+        copyH = cropH;
+    } else {
+        // Top-align when taller than canvas so heads/faces are preserved at 1:1 scale
+        srcY0 = std::max(0, std::min(srcH - dstH, minY + cropOffsetY));
+        dstY0 = 0;
+        copyH = dstH;
+    }
+
+    for (int dy = 0; dy < copyH; ++dy) {
+        int sy = srcY0 + dy;
+        if (sy < 0 || sy >= srcH) continue;
+        size_t srcRow = static_cast<size_t>(sy) * static_cast<size_t>(srcW) * 4u;
+        size_t dstRow = static_cast<size_t>(dstY0 + dy) * static_cast<size_t>(dstW) * 4u;
+        for (int dx = 0; dx < copyW; ++dx) {
+            int sx = srcX0 + dx;
+            if (sx < 0 || sx >= srcW) continue;
+            size_t so = srcRow + static_cast<size_t>(sx) * 4u;
+            size_t dof = dstRow + static_cast<size_t>(dstX0 + dx) * 4u;
+            outRgba[dof + 0] = work[so + 0];
+            outRgba[dof + 1] = work[so + 1];
+            outRgba[dof + 2] = work[so + 2];
+            outRgba[dof + 3] = work[so + 3];
+        }
+    }
+    return true;
+}
+
 std::string CreateTempPngPath(const char* tag) {
     static unsigned long s_Seq = 0;
     char tempDir[MAX_PATH] = {};
