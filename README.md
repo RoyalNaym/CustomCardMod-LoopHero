@@ -48,6 +48,8 @@ It also replaces the Deck Building Menu's fixed rows with a scrollable menu and 
 2. Extract the zip directly into your `<Loop Hero>` folder (next to `Loop Hero.exe`).
 3. To add other standalone packs later (such as [**Wandering Hut**](https://github.com/RoyalNaym/WanderingHut-LoopHero)), extract their zip into your `<Loop Hero>` folder the same way.
 
+> `v1.0` and packs made for it use `Assets\CustomCard\`. If you are updating or adding one of those packs, move the files into `Assets\naym.loophero.customcard\`.
+
 When everything is in place, your Loop Hero folder should look like this:
 
 ```text
@@ -60,7 +62,7 @@ Loop Hero\
     LoopHeroCallbackCore.dll          (LoopHeroCallbackCore)
     LH_CustomCard.dll                 (CustomCardMod)
   Assets\
-    CustomCard\
+    naym.loophero.customcard\
       ui\
       packs\
         example_pack\                 (bundled, off by default)
@@ -73,11 +75,11 @@ Loop Hero\
 
 Open the **Deck Building Menu** in Camp and click **PACKS** in the top-right corner. Toggle any installed pack on or off, then click **APPLY**. The game will close to save the change, and your new selection will take effect the next time you launch Loop Hero.
 
-Your pack selections are saved automatically in `<Loop Hero>\Assets\CustomCard\config.ini`.
+Your pack selections are saved automatically in `<Loop Hero>\Assets\naym.loophero.customcard\config.ini`.
 
 #### Uninstall
 
-Delete `<Loop Hero>\autoexec\LH_CustomCard.dll` and `<Loop Hero>\Assets\CustomCard\`. Your save files and base game files stay untouched.
+Delete `<Loop Hero>\autoexec\LH_CustomCard.dll` and `<Loop Hero>\Assets\naym.loophero.customcard\`. Your save files and base game files stay untouched.
 
 ***
 

@@ -6,20 +6,20 @@ Hi there! This guide is meant to act as a complete reference for how to make wor
 
 So, first things first: you do not need to write any C++ or run any helper scripts to build a pack.
 
-1. Copy the `example_pack` folder inside `<Loop Hero>\Assets\CustomCard\packs\`.
+1. Copy the `example_pack` folder inside `<Loop Hero>\Assets\naym.loophero.customcard\packs\`.
 2. Rename the copy to your own pack folder name (for example, `my_cool_pack`).
 3. Edit `pack.json` with your pack's name, author, version, and description.
 4. Remove the example JSONs and PNGs you do not need, then add your own under `cards\`, `enemies\`, and `sprites\`.
 5. Launch Loop Hero (keep the game window focused during startup) and test your cards in the Deck Building Menu or in an expedition using optional `"hotkey"` bindings (for example, `"F6"`).
 
-To enable or disable a pack without deleting it, click the **PACKS** button in the top-right corner of the Deck Building Menu, toggle the pack, and click **APPLY** (this saves under `[Packs]` in `<Loop Hero>\Assets\CustomCard\config.ini` and closes Loop Hero so you can restart to apply the changes), or set `"enabled": false` in its `pack.json`.
+To enable or disable a pack without deleting it, click the **PACKS** button in the top-right corner of the Deck Building Menu, toggle the pack, and click **APPLY** (this saves under `[Packs]` in `<Loop Hero>\Assets\naym.loophero.customcard\config.ini` and closes Loop Hero so you can restart to apply the changes), or set `"enabled": false` in its `pack.json`.
 
 To uninstall a pack, you can simply delete its folder inside `packs\`. Your vanilla save files do remain untouched, don't you worry.
 
 ## 2. Folder Layout and Sprite Lookup
 
 ```text
-<Loop Hero>\Assets\CustomCard\
+<Loop Hero>\Assets\naym.loophero.customcard\
   config.ini                  (pack-scoped deck toggles, cards_per_row, [Packs] overrides)
   ui\                         (fixed Deck Menu UI PNGs; leave these alone)
   packs\
@@ -368,7 +368,7 @@ Custom cards and enemies render inside Loop Hero's **native Encyclopedia layout*
 - `encyclo_frame` (enemies only, inside `sprites`): optional custom PNG for the Bestiary preview container. If omitted and `idle` is larger than `60x38`, an ornate container sized to `idle` is automatically synthesized from vanilla `s_battlebossramka`.
 - `encyclo_icon_offset_x` / `encyclo_icon_offset_y` (enemies only, inside `sprites` or top-level, integer, default `0`): shifts the `39x29` 1:1 auto-cropped portrait window horizontally or vertically.
 
-Lore-article unlock progress, custom enemy kills, and encounter unlocks are persisted under `[EncyclopediaProgress]`, `[EncyclopediaKills]`, and `[EncyclopediaEncountered]` in `Assets\CustomCard\config.ini`. Custom Encyclopedia `pedia_lists[0..1]` slots and `pedia_seen` keys are stripped before every save and restored afterward so vanilla save files stay untouched.
+Lore-article unlock progress, custom enemy kills, and encounter unlocks are persisted under `[EncyclopediaProgress]`, `[EncyclopediaKills]`, and `[EncyclopediaEncountered]` in `Assets\naym.loophero.customcard\config.ini`. Custom Encyclopedia `pedia_lists[0..1]` slots and `pedia_seen` keys are stripped before every save and restored afterward so vanilla save files stay untouched.
 
 ## 6. Copy-Paste Recipes
 
@@ -672,7 +672,7 @@ Packs can define custom speakers in `speakers\*.json` and native Loop Hero dialo
 
 ## 9. Troubleshooting
 
-- **Check the log**: `<Loop Hero>\Assets\CustomCard\custom_card.log` lists every discovered pack, parsed card/enemy, resolved cross-reference, auto-inferred frame count, and any JSON or PNG errors.
+- **Check the log**: `<Loop Hero>\Assets\naym.loophero.customcard\custom_card.log` lists every discovered pack, parsed card/enemy, resolved cross-reference, auto-inferred frame count, and any JSON or PNG errors.
 - **Enemy sprite width error**: Make sure `map_icon` width is a multiple of `13` (height `13`) and battle strip widths are multiples of `60` (height `38`).
 - **Missing card in Deck Menu**: Confirm the pack is enabled (`pack.json` and `config.ini` `[Packs]`), `transformed_only` is not `true`, and it is not the secondary card of a `paired_card_key` pair.
 - **Startup D3D11 warning**: Keep the Loop Hero window focused while the game boots so `YYToolkit` initializes cleanly.

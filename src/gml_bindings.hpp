@@ -110,6 +110,7 @@ using FNYYCreateString = void(__cdecl*)(::RValue* _dst, const char* _str);
 using FNVfLookupFunction = YYTKStatus(*)(const char* _name, TRoutine& _outRoutine, int* _optOutIndex);
 
 inline char g_ExeDir[MAX_PATH] = {0};
+inline std::string g_AssetDir; // Assets\<mod id>\, ends with a backslash
 inline FILE* g_LogFile = nullptr;
 inline FNYYCreateString pYYCreateString = nullptr;
 inline uintptr_t g_YYErrorShowDialog = 0;
@@ -123,14 +124,8 @@ inline void InitPaths() {
     GetModuleFileNameA(nullptr, g_ExeDir, MAX_PATH);
     char* slash = strrchr(g_ExeDir, '\\');
     if (slash) *slash = '\0';
-    char dirBuf[MAX_PATH];
-    snprintf(dirBuf, MAX_PATH, "%s\\Assets", g_ExeDir);
-    CreateDirectoryA(dirBuf, nullptr);
-    snprintf(dirBuf, MAX_PATH, "%s\\Assets\\CustomCard", g_ExeDir);
-    CreateDirectoryA(dirBuf, nullptr);
-    char logPath[MAX_PATH];
-    snprintf(logPath, MAX_PATH, "%s\\Assets\\CustomCard\\custom_card.log", g_ExeDir);
-    g_LogFile = fopen(logPath, "w");
+    g_AssetDir = Filesys::GetAssetDir(gPluginName);
+    g_LogFile = fopen((g_AssetDir + "custom_card.log").c_str(), "w");
 }
 
 inline void Log(Color col, const char* fmt, ...);

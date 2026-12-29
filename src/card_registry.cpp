@@ -28,7 +28,7 @@ std::string NormalizeSlashes(std::string s) {
 }
 
 void GetConfigPathLocal(char* out, size_t cap) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\config.ini", Gml::g_ExeDir);
+    snprintf(out, cap, "%sconfig.ini", Gml::g_AssetDir.c_str());
 }
 
 struct TempFileCleaner {
@@ -105,12 +105,8 @@ void DiscoverEnabledPacks() {
     g_AllDiscoveredPacks.clear();
     g_LoadedPacks.clear();
 
-    char customRoot[MAX_PATH];
-    snprintf(customRoot, sizeof(customRoot), "%s\\Assets\\CustomCard", Gml::g_ExeDir);
-    CreateDirectoryA(customRoot, nullptr);
-
     char packsRoot[MAX_PATH];
-    snprintf(packsRoot, sizeof(packsRoot), "%s\\Assets\\CustomCard\\packs", Gml::g_ExeDir);
+    snprintf(packsRoot, sizeof(packsRoot), "%spacks", Gml::g_AssetDir.c_str());
     CreateDirectoryA(packsRoot, nullptr);
 
     char cfgPath[MAX_PATH];
@@ -180,8 +176,8 @@ void DiscoverEnabledPacks() {
         }
     }
 
-    Gml::Log(CLR_GREEN, "Discovered %zu enabled / %zu total pack(s) in Assets\\CustomCard\\packs.",
-              g_LoadedPacks.size(), g_AllDiscoveredPacks.size());
+    Gml::Log(CLR_GREEN, "Discovered %zu enabled / %zu total pack(s) in %s.",
+              g_LoadedPacks.size(), g_AllDiscoveredPacks.size(), packsRoot);
 }
 
 void LoadPackIconSprites() {
@@ -1214,7 +1210,7 @@ double GmlRgb(int r, int g, int b) {
 }
 
 void GetConfigPath(char* out, size_t cap) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\config.ini", Gml::g_ExeDir);
+    snprintf(out, cap, "%sconfig.ini", Gml::g_AssetDir.c_str());
 }
 
 void LoadConfig() {
@@ -2051,7 +2047,7 @@ void LoadCustomSprites() {
 
     auto loadUiPng = [](const char* fileName) -> int {
         char p[MAX_PATH];
-        snprintf(p, sizeof(p), "%s\\Assets\\CustomCard\\ui\\%s", Gml::g_ExeDir, fileName);
+        snprintf(p, sizeof(p), "%sui\\%s", Gml::g_AssetDir.c_str(), fileName);
         int spr = Gml::CallBuiltin("sprite_add", {
             Gml::MakeString(p),
             RValue::FromDouble(1.0),
@@ -2074,7 +2070,7 @@ void LoadCustomSprites() {
     g_ExtenderBotSpr   = loadUiPng("extender_bot.png");
     {
         char p[MAX_PATH];
-        snprintf(p, sizeof(p), "%s\\Assets\\CustomCard\\ui\\packs_back_frame.png", Gml::g_ExeDir);
+        snprintf(p, sizeof(p), "%sui\\packs_back_frame.png", Gml::g_AssetDir.c_str());
         int spr = Gml::CallBuiltin("sprite_add", {
             Gml::MakeString(p),
             RValue::FromDouble(1.0),

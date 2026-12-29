@@ -700,7 +700,7 @@ bool HasAnyWandererCardDef() {
 }
 
 static void GetWandererStatePath(char* out, size_t cap) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\wanderer_state.json", Gml::g_ExeDir);
+    snprintf(out, cap, "%swanderer_state.json", Gml::g_AssetDir.c_str());
 }
 
 static void AppendJsonEscaped(std::string& out, const std::string& s) {

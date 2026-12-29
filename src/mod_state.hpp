@@ -302,7 +302,7 @@ struct CustomEnemyDef {
     }
 };
 
-// TEMPLATE: Custom cards are loaded dynamically from <Loop Hero>\Assets\CustomCard\packs\<packId>\cards\*.json.
+// TEMPLATE: Custom cards are loaded dynamically from <Loop Hero>\Assets\naym.loophero.customcard\packs\<packId>\cards\*.json.
 struct CustomCardDef {
     int id = -1;
     int cardType = CARD_TYPE_LANDSCAPE;

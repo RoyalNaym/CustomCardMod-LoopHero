@@ -5,13 +5,10 @@
 // Asset Loading and changing
 namespace Assets {
     
-    // Adds a new sprite to the game. Filepath is relative to the EXE directory
+    // Adds a new sprite to the game. Filepath is relative to the mod's asset directory
     double AddSprite(std::string filepath, int imgnum, bool removebg, bool smooth, int xorig, int yorig)
     {
-        // Get the current directory
-        std::string currentDir = Filesys::GetCurrentDir();
-        // Add the filepath to the current directory
-        std::string fullpath = currentDir + "\\" + filepath;
+        std::string fullpath = Filesys::GetAssetDir(gPluginName) + filepath;
 
         //PrintMessage(Color::CLR_AQUA, "%s", fullpath.c_str());
 
@@ -88,13 +85,10 @@ namespace Assets {
         CallBuiltin(yyrval, "sprite_set_offset", nullptr, nullptr, { spriteID, xoff, yoff });        
     }
 
-    //Replaces the spriteID with a sprite from fpath permanently
+    //Replaces the spriteID with a sprite from fpath permanently. fpath is relative to the mod's asset directory
     void SpriteReplace(double spriteID, std::string fpath, double imgnum, bool removebg, bool smooth, double xorig, double yorig)
     {
-        // Get the current directory
-        std::string currentDir = Filesys::GetCurrentDir();
-        // Add the filepath to the current directory
-        std::string fullpath = currentDir + "\\" + fpath;
+        std::string fullpath = Filesys::GetAssetDir(gPluginName) + fpath;
 
         //PrintMessage(Color::CLR_AQUA, "%s", fullpath.c_str());
 
@@ -106,7 +100,7 @@ namespace Assets {
         }
 
         YYRValue yyrval;
-        CallBuiltin(yyrval, "sprite_replace", nullptr, nullptr, {spriteID, fpath, imgnum, removebg, smooth, xorig, yorig});
+        CallBuiltin(yyrval, "sprite_replace", nullptr, nullptr, {spriteID, fullpath, imgnum, removebg, smooth, xorig, yorig});
         Misc::Print("Replaced asset: " + fullpath, CLR_GREEN);
     }
 

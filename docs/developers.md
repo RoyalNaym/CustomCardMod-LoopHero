@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 YYToolkit and LoopHeroCallbackCore are MSVC builds, and Zig uses a different C++ standard library. Never pass `std::string`, `std::tuple`, or other standard library types to or from them: use the helpers in `src/gml_bindings.hpp`, or guard the code with `#ifdef _MSC_VER`.
 
-Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu]` in `<Loop Hero>\Assets\CustomCard\config.ini`.
+Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu]` in `<Loop Hero>\Assets\naym.loophero.customcard\config.ini`.
 
 ***
 

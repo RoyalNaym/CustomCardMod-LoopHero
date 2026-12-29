@@ -1301,7 +1301,7 @@ void DrawDeckPacksOverlay(bool drawToGui) {
             Gml::CallBuiltin("draw_text", {
                 RValue::FromDouble(PACKS_LIST_W * 0.5),
                 RValue::FromDouble(PACKS_LIST_H * 0.5),
-                Gml::InternString("NO PACKS FOUND IN ASSETS\\CUSTOMCARD\\PACKS")
+                Gml::InternString("NO PACKS FOUND")
             });
         } else {
             double scrollInt = round(g_PacksScrollY);
