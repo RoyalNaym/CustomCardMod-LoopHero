@@ -446,8 +446,7 @@ struct CustomCardDef {
     bool HasWanderOccupant() const { return effWanderDaily && wanderOccupantEnemyId >= 0; }
 };
 
-// Returned from CodePrePatch to tell CallbackCore to skip the original event.
-constexpr int CC_RETURN_CANCEL = YYTK_DONTCALL;
+constexpr int CC_RETURN_CANCEL = YYTK_DONTCALL; // skips the original event
 
 struct TileFlashEntry {
     int spr = -1;

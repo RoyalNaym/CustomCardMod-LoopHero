@@ -5,6 +5,8 @@
 #include "runtime_resolver.hpp"
 
 #include <cstdarg>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -90,9 +92,22 @@ using RValue = GmlValue;
 
 using PFUNC_YYGMLScript = GmlValue* (__cdecl*)(CInstance* _self, CInstance* _other, GmlValue* _result, int _argc, GmlValue** _args);
 
+static_assert(offsetof(CInstance, i_id) == 0x84, "CInstance layout mismatch");
+static_assert(offsetof(CCode, i_pName) == 0x5C, "CCode layout mismatch");
+
 namespace Gml {
 
+// YYTK is built with MSVC, so don't pass it std types (breaks the Zig build)
+inline CCode* EventCode(YYTKCodeEvent* event) {
+    return *reinterpret_cast<CCode**>(reinterpret_cast<uint8_t*>(event) + 0x0C);
+}
+
+inline CInstance* EventSelf(YYTKCodeEvent* event) {
+    return *reinterpret_cast<CInstance**>(reinterpret_cast<uint8_t*>(event) + 0x14);
+}
+
 using FNYYCreateString = void(__cdecl*)(::RValue* _dst, const char* _str);
+using FNVfLookupFunction = YYTKStatus(*)(const char* _name, TRoutine& _outRoutine, int* _optOutIndex);
 
 inline char g_ExeDir[MAX_PATH] = {0};
 inline FILE* g_LogFile = nullptr;
@@ -208,8 +223,10 @@ inline TRoutine LookupBuiltin(const char* name) {
     static std::unordered_map<std::string, TRoutine> s_Cache;
     auto it = s_Cache.find(name);
     if (it != s_Cache.end()) return it->second;
+    static const auto s_Lookup = reinterpret_cast<FNVfLookupFunction>(
+        GetProcAddress(GetYYTKModule(), "VfLookupFunction"));
     TRoutine fn = nullptr;
-    if (GetFunctionByName(name, fn) && fn) {
+    if (s_Lookup && s_Lookup(name, fn, nullptr) == YYTK_OK && fn) {
         s_Cache.emplace(name, fn);
         return fn;
     }

@@ -810,7 +810,7 @@ RValue* __cdecl HookCampHeal(CInstance* self, CInstance* other, RValue* result, 
 // ---------------------------------------------------------------------------
 int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
     auto* ccAttr = static_cast<CallbackCoreAttributes*>(rawCCAttr);
-    CCode* codeObj = std::get<CCode*>(codeEvent->Arguments());
+    CCode* codeObj = Gml::EventCode(codeEvent);
     if (!codeObj || !codeObj->i_pName) return YYTK_INVALIDARG;
     const char* name = codeObj->i_pName;
     g_LastCallbackEvent = name;
@@ -849,7 +849,7 @@ int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
         }
     }
 
-    CInstance* selfInst = std::get<0>(codeEvent->Arguments());
+    CInstance* selfInst = Gml::EventSelf(codeEvent);
 
     if (strcmp(name, "gml_Object_o_camp_deck_menu_Step_0") == 0) {
         g_DeckMenuActive = true;
@@ -1247,12 +1247,12 @@ int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr) {
         return YYTK_OK;
     }
 
-    CCode* codeObj = std::get<CCode*>(codeEvent->Arguments());
+    CCode* codeObj = Gml::EventCode(codeEvent);
     if (!codeObj || !codeObj->i_pName) return YYTK_INVALIDARG;
     const char* name = codeObj->i_pName;
     g_LastCallbackEvent = name;
 
-    CInstance* selfInst = std::get<0>(codeEvent->Arguments());
+    CInstance* selfInst = Gml::EventSelf(codeEvent);
 
     if (g_SwappedHandCard && strcmp(name, "gml_Object_o_card_place_Alarm_0") == 0) {
         g_SwappedHandCard = false;

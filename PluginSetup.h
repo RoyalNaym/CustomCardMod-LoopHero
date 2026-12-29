@@ -24,6 +24,7 @@ static std::string cfgFilename = Filesys::GetCurrentDir() + "\\options.ini";
 static std::string SectionName = "CustomCard";
 static std::string SettingKeyModEnabled = "Enabled";
 
+#ifdef _MSC_VER // returns a std::string
 #pragma warning(push)
 #pragma warning(disable : 4190) // YYTK's GetPluginName returns std::string through a C export
 DllExport inline std::string GetPluginName() // For yytk, mandatory
@@ -31,6 +32,7 @@ DllExport inline std::string GetPluginName() // For yytk, mandatory
     return gPluginName;
 }
 #pragma warning(pop)
+#endif
 
 // Some useful functions that don't fit into their own category (may be restructured in the future)
 namespace Misc {

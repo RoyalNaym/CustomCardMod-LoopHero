@@ -1,13 +1,16 @@
 # Building from Source
 
-Compiling `CustomCardMod` (`LH_CustomCard.dll`) requires Visual Studio with the **Desktop development with C++** workload (MSBuild / `v145` toolset locally, or the `v143` override used by CI).
+`CustomCardMod` (`LH_CustomCard.dll`, 32-bit x86) builds with either Zig or Visual Studio. Both write to `build\LH_CustomCard.dll`.
+
+**Zig** ([`0.17+`](https://ziglang.org/)):
 
 ```powershell
-# Build CustomCardMod\build\LH_CustomCard.dll (Release x86) via MSBuild
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-The project can also be opened and built directly from `CustomCardMod.sln` (target **Release | x86**). New `.cpp` files must be added to `CustomCardMod.vcxproj`.
+**Visual Studio** (with the **Desktop development with C++** workload, `v145` toolset): open `CustomCardMod.sln` and build **Release | x86**. New `.cpp` files must be added to `CustomCardMod.vcxproj`; `build.ps1` picks them up automatically.
+
+YYToolkit and LoopHeroCallbackCore are MSVC builds, and Zig uses a different C++ standard library. Never pass `std::string`, `std::tuple`, or other standard library types to or from them: use the helpers in `src/gml_bindings.hpp`, or guard the code with `#ifdef _MSC_VER`.
 
 Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu]` in `<Loop Hero>\Assets\CustomCard\config.ini`.
 

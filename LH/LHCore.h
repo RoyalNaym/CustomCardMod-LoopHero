@@ -58,6 +58,7 @@ namespace LHCore {
                 pCoreReady = reinterpret_cast<CoreReady>(rawCoreReady);
                 if (pCoreReady() == true)
                 {
+#ifdef _MSC_VER // takes a std::string
                     // Loading register function
                     if (PmGetExported("RegisterModule", rawRegisterModule) == YYTK_OK)
                     {
@@ -79,6 +80,7 @@ namespace LHCore {
 					{
 						Misc::Print("Failed to load UnregisterModule", CLR_RED);
 					}
+#endif
                     
 
 					// Loading PrePatch and PostPatch functions

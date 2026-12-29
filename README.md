@@ -85,7 +85,7 @@ Delete `<Loop Hero>\autoexec\LH_CustomCard.dll` and `<Loop Hero>\Assets\CustomCa
 
 - [**Pack Authoring Guide (`PACK_GUIDE.md`)**](packs/example_pack/PACK_GUIDE.md): Quick start, folder layout, full JSON field reference, and copy-paste recipes for cards, enemies, Bestiary entries, and dialogues.
 - [**Included Example Pack**](docs/example_pack.md): Overview and icons of the placeholder cards and enemy included in `packs\example_pack\`.
-- [**Building from Source**](docs/developers.md): Compiling `LH_CustomCard.dll` with Visual Studio / MSBuild, project layout, and development session logs.
+- [**Building from Source**](docs/developers.md): Compiling `LH_CustomCard.dll` with Zig or Visual Studio, project layout, and development session logs.
 
 ***
 
