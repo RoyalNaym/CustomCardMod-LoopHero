@@ -87,9 +87,9 @@ bool ParseNonNegIntSuffix(const char* p, int& outVal) {
 
 int DsListFindString(double listId, const std::string& target) {
     if (!DsListExists(listId)) return -1;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
     for (int i = 0; i < sz; ++i) {
-        RValue v = YYTK::CallBuiltin("ds_list_find_value", {
+        RValue v = Gml::CallBuiltin("ds_list_find_value", {
             RValue::FromDouble(listId),
             RValue::FromDouble(static_cast<double>(i))
         });
@@ -102,23 +102,23 @@ int DsListFindString(double listId, const std::string& target) {
 void DsListEnsureContainsString(double listId, const std::string& target) {
     if (!DsListExists(listId) || target.empty()) return;
     if (DsListFindString(listId, target) >= 0) return;
-    YYTK::CallBuiltin("ds_list_add", {
+    Gml::CallBuiltin("ds_list_add", {
         RValue::FromDouble(listId),
-        YYTK::MakeString(target.c_str())
+        Gml::MakeString(target.c_str())
     });
 }
 
 void DsListRemoveAllString(double listId, const std::string& target) {
     if (!DsListExists(listId) || target.empty()) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
     for (int i = sz - 1; i >= 0; --i) {
-        RValue v = YYTK::CallBuiltin("ds_list_find_value", {
+        RValue v = Gml::CallBuiltin("ds_list_find_value", {
             RValue::FromDouble(listId),
             RValue::FromDouble(static_cast<double>(i))
         });
         const char* cs = v.AsCStr();
         if (cs && target == cs) {
-            YYTK::CallBuiltin("ds_list_delete", {
+            Gml::CallBuiltin("ds_list_delete", {
                 RValue::FromDouble(listId),
                 RValue::FromDouble(static_cast<double>(i))
             });
@@ -196,7 +196,7 @@ void ProcessQueuedDialogue() {
         --g_QueuedDialogueDelayFrames;
         return;
     }
-    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0) {
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0) {
         return;
     }
     std::string id = std::move(g_QueuedDialogueId);
@@ -210,7 +210,7 @@ void PollDialogueHotkeys() {
     if (g_PrevDialogueHotkeyDown.size() != g_CustomDialogues.size()) {
         g_PrevDialogueHotkeyDown.assign(g_CustomDialogues.size(), false);
     }
-    bool dialogOpen = (YYTK::CallBuiltin("instance_number", {
+    bool dialogOpen = (Gml::CallBuiltin("instance_number", {
         RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))
     }).AsInt(0) > 0);
     for (size_t i = 0; i < g_CustomDialogues.size(); ++i) {
@@ -278,7 +278,7 @@ void LoadCustomSpeakerDefs() {
             JsonValue root;
             std::string err;
             if (!ParseJsonFile(filePath.c_str(), root, err)) {
-                YYTK::Log(CLR_RED, "[Dialogue] Failed to parse speaker JSON %s: %s", filePath.c_str(), err.c_str());
+                Gml::Log(CLR_RED, "[Dialogue] Failed to parse speaker JSON %s: %s", filePath.c_str(), err.c_str());
                 continue;
             }
             if (!root.IsObject()) continue;
@@ -287,11 +287,11 @@ void LoadCustomSpeakerDefs() {
             spk.packId = pack.id;
             spk.key = root.GetString("key", "");
             if (spk.key.empty()) {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] Speaker JSON missing 'key': %s", filePath.c_str());
+                Gml::Log(CLR_YELLOW, "[Dialogue] Speaker JSON missing 'key': %s", filePath.c_str());
                 continue;
             }
             if (FindCustomSpeaker(spk.key) != nullptr) {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] Duplicate speaker key '%s' skipped (%s).", spk.key.c_str(), filePath.c_str());
+                Gml::Log(CLR_YELLOW, "[Dialogue] Duplicate speaker key '%s' skipped (%s).", spk.key.c_str(), filePath.c_str());
                 continue;
             }
 
@@ -325,7 +325,7 @@ void LoadCustomSpeakerDefs() {
             g_CustomSpeakers.push_back(std::move(spk));
         }
     }
-    YYTK::Log(CLR_GREEN, "[Dialogue] Loaded %zu custom speaker definition(s).", g_CustomSpeakers.size());
+    Gml::Log(CLR_GREEN, "[Dialogue] Loaded %zu custom speaker definition(s).", g_CustomSpeakers.size());
 }
 
 void LoadCustomDialogueDefs() {
@@ -337,7 +337,7 @@ void LoadCustomDialogueDefs() {
             JsonValue root;
             std::string err;
             if (!ParseJsonFile(filePath.c_str(), root, err)) {
-                YYTK::Log(CLR_RED, "[Dialogue] Failed to parse dialogue JSON %s: %s", filePath.c_str(), err.c_str());
+                Gml::Log(CLR_RED, "[Dialogue] Failed to parse dialogue JSON %s: %s", filePath.c_str(), err.c_str());
                 continue;
             }
             if (!root.IsObject()) continue;
@@ -346,7 +346,7 @@ void LoadCustomDialogueDefs() {
             def.packId = pack.id;
             def.key = root.GetString("key", "");
             if (def.key.empty()) {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] Dialogue JSON missing 'key': %s", filePath.c_str());
+                Gml::Log(CLR_YELLOW, "[Dialogue] Dialogue JSON missing 'key': %s", filePath.c_str());
                 continue;
             }
             def.configKey = pack.id + ":" + def.key;
@@ -376,7 +376,7 @@ void LoadCustomDialogueDefs() {
                 }
             }
             if (def.lines.empty()) {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] Dialogue '%s' has no lines; skipping.", def.configKey.c_str());
+                Gml::Log(CLR_YELLOW, "[Dialogue] Dialogue '%s' has no lines; skipping.", def.configKey.c_str());
                 continue;
             }
 
@@ -413,7 +413,7 @@ void LoadCustomDialogueDefs() {
         }
     }
     g_PrevDialogueHotkeyDown.assign(g_CustomDialogues.size(), false);
-    YYTK::Log(CLR_GREEN, "[Dialogue] Loaded %zu custom dialogue definition(s).", g_CustomDialogues.size());
+    Gml::Log(CLR_GREEN, "[Dialogue] Loaded %zu custom dialogue definition(s).", g_CustomDialogues.size());
 }
 
 void ResolveDialogueTargets() {
@@ -423,7 +423,7 @@ void ResolveDialogueTargets() {
             if (CustomCardDef* cd = FindCustomCardByKey(def.triggerCardKey, def.packId)) {
                 def.triggerCardId = cd->id;
             } else {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] '%s' trigger card '%s' not found.",
+                Gml::Log(CLR_YELLOW, "[Dialogue] '%s' trigger card '%s' not found.",
                           def.configKey.c_str(), def.triggerCardKey.c_str());
             }
         }
@@ -431,7 +431,7 @@ void ResolveDialogueTargets() {
             if (CustomEnemyDef* ed = FindCustomEnemyByKey(def.triggerEnemyKey, def.packId)) {
                 def.triggerEnemyId = ed->id;
             } else {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] '%s' trigger enemy '%s' not found.",
+                Gml::Log(CLR_YELLOW, "[Dialogue] '%s' trigger enemy '%s' not found.",
                           def.configKey.c_str(), def.triggerEnemyKey.c_str());
             }
         }
@@ -439,7 +439,7 @@ void ResolveDialogueTargets() {
             if (CustomCardDef* cd = FindCustomCardByKey(def.encycloCardKey, def.packId)) {
                 def.encycloCardId = cd->id;
             } else {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] '%s' encyclopedia card '%s' not found.",
+                Gml::Log(CLR_YELLOW, "[Dialogue] '%s' encyclopedia card '%s' not found.",
                           def.configKey.c_str(), def.encycloCardKey.c_str());
             }
         }
@@ -447,7 +447,7 @@ void ResolveDialogueTargets() {
             if (CustomEnemyDef* ed = FindCustomEnemyByKey(def.encycloEnemyKey, def.packId)) {
                 def.encycloEnemyId = ed->id;
             } else {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] '%s' encyclopedia enemy '%s' not found.",
+                Gml::Log(CLR_YELLOW, "[Dialogue] '%s' encyclopedia enemy '%s' not found.",
                           def.configKey.c_str(), def.encycloEnemyKey.c_str());
             }
         }
@@ -474,7 +474,7 @@ void ResolveDialogueTargets() {
             def.dialogId = "cc_" + SanitizeIdPart(def.packId) + "_" + SanitizeIdPart(def.key);
         }
 
-        YYTK::Log(CLR_AQUA, "[Dialogue] Registered '%s' -> dia_%s (title=\"%s\", nativeEnemySlot=%d, trig=%d)",
+        Gml::Log(CLR_AQUA, "[Dialogue] Registered '%s' -> dia_%s (title=\"%s\", nativeEnemySlot=%d, trig=%d)",
                   def.configKey.c_str(), def.dialogId.c_str(), def.title.c_str(),
                   def.usesNativeEnemySlot ? 1 : 0, static_cast<int>(def.triggerType));
     }
@@ -484,7 +484,7 @@ void LoadCustomSpeakerAssets() {
     for (auto& spk : g_CustomSpeakers) {
         if (!spk.portraitFile.empty()) {
             if (!FileExistsDialogue(spk.portraitFile)) {
-                YYTK::Log(CLR_YELLOW, "[Dialogue] Speaker '%s' portrait not found: %s",
+                Gml::Log(CLR_YELLOW, "[Dialogue] Speaker '%s' portrait not found: %s",
                           spk.key.c_str(), spk.portraitFile.c_str());
             } else {
                 std::string loadPath = spk.portraitFile;
@@ -494,8 +494,8 @@ void LoadCustomSpeakerAssets() {
                     loadPath = tmpPath;
                 }
                 int frames = (spk.frames > 0) ? spk.frames : 1;
-                int spr = YYTK::CallBuiltin("sprite_add", {
-                    YYTK::MakeString(loadPath.c_str()),
+                int spr = Gml::CallBuiltin("sprite_add", {
+                    Gml::MakeString(loadPath.c_str()),
                     RValue::FromDouble(static_cast<double>(frames)),
                     RValue::FromBool(false),
                     RValue::FromBool(false),
@@ -503,23 +503,23 @@ void LoadCustomSpeakerAssets() {
                     RValue::FromDouble(static_cast<double>(spk.originY))
                 }).AsInt(-1);
                 if (spr >= 0) {
-                    YYTK::CallBuiltin("sprite_set_offset", {
+                    Gml::CallBuiltin("sprite_set_offset", {
                         RValue::FromDouble(static_cast<double>(spr)),
                         RValue::FromDouble(static_cast<double>(spk.originX)),
                         RValue::FromDouble(static_cast<double>(spk.originY))
                     });
                     if (frames > 1) {
-                        YYTK::CallBuiltin("sprite_set_speed", {
+                        Gml::CallBuiltin("sprite_set_speed", {
                             RValue::FromDouble(static_cast<double>(spr)),
                             RValue::FromDouble(spk.fps > 0.0 ? spk.fps : 6.0),
                             RValue::FromDouble(0.0) // spritespeed_framespersecond
                         });
                     }
                     spk.portraitSpr = spr;
-                    YYTK::Log(CLR_GREEN, "[Dialogue] Loaded speaker '%s' portrait -> spr=%d (frames=%d, orig=%d,%d)",
+                    Gml::Log(CLR_GREEN, "[Dialogue] Loaded speaker '%s' portrait -> spr=%d (frames=%d, orig=%d,%d)",
                               spk.key.c_str(), spr, frames, spk.originX, spk.originY);
                 } else {
-                    YYTK::Log(CLR_RED, "[Dialogue] sprite_add failed for speaker '%s': %s",
+                    Gml::Log(CLR_RED, "[Dialogue] sprite_add failed for speaker '%s': %s",
                               spk.key.c_str(), loadPath.c_str());
                 }
             }
@@ -530,7 +530,7 @@ void LoadCustomSpeakerAssets() {
             snd = SND_TALK_HERO;
         }
         spk.talkSndId = snd;
-        YYTK::Log(CLR_AQUA, "[Dialogue] Speaker '%s' talk sound -> snd=%d", spk.key.c_str(), spk.talkSndId);
+        Gml::Log(CLR_AQUA, "[Dialogue] Speaker '%s' talk sound -> snd=%d", spk.key.c_str(), spk.talkSndId);
     }
 }
 
@@ -597,8 +597,8 @@ RValue* __cdecl HookFileIniSectionExists(CInstance* self, CInstance* other, RVal
                 // without letting vanilla battle start/end ___dialog auto-trigger them out of turn.
                 if (def->usesNativeEnemySlot && def->triggerType == DialogueTriggerType::Manual) {
                     allow = g_InEncyclopediaDraw ||
-                            YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO))}).AsInt(0) > 0 ||
-                            YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0;
+                            Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO))}).AsInt(0) > 0 ||
+                            Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0;
                 }
                 if (result) *result = RValue::FromDouble(allow ? 1.0 : 0.0);
                 return result;
@@ -622,12 +622,12 @@ RValue* __cdecl HookDialogFaces(CInstance* self, CInstance* other, RValue* resul
                     ++g_CustomSpeakerFaceResolveCount;
                     if (!g_LoggedCustomFaceResolve) {
                         g_LoggedCustomFaceResolve = true;
-                        YYTK::Log(CLR_AQUA, "[Dialogue] Resolving custom speaker '%s' (minus=%d, argc=%d) -> spr=%d, snd=%d",
+                        Gml::Log(CLR_AQUA, "[Dialogue] Resolving custom speaker '%s' (minus=%d, argc=%d) -> spr=%d, snd=%d",
                                   spk->key.c_str(), hasMinus ? 1 : 0, argc, spk->portraitSpr, spk->talkSndId);
                     }
 
                     const char* slotVar = hasMinus ? "spr1" : "spr";
-                    int prevSpr = self ? YYTK::GetInstVar(self, slotVar).AsInt(-1) : -1;
+                    int prevSpr = self ? Gml::GetInstVar(self, slotVar).AsInt(-1) : -1;
                     bool alreadySameCustom = (self != nullptr && prevSpr == spk->portraitSpr);
                     bool switchingFromYota = (self != nullptr && prevSpr == SPR_S_DIA_PORTRYOTA);
                     const char* proxyTag = switchingFromYota ? (hasMinus ? "-VAMP0" : "VAMP0")
@@ -635,25 +635,25 @@ RValue* __cdecl HookDialogFaces(CInstance* self, CInstance* other, RValue* resul
                     int proxySpr = switchingFromYota ? SPR_S_DIA_PORTRVAMP : SPR_S_DIA_PORTRYOTA;
 
                     if (alreadySameCustom) {
-                        YYTK::SetInstVar(self, slotVar, RValue::FromDouble(static_cast<double>(proxySpr)));
+                        Gml::SetInstVar(self, slotVar, RValue::FromDouble(static_cast<double>(proxySpr)));
                     }
 
                     RValue origArg0 = *args[0];
-                    *args[0] = YYTK::MakeString(proxyTag);
+                    *args[0] = Gml::MakeString(proxyTag);
                     RValue* ret = OrigDialogFaces(self, other, result, argc, args);
                     *args[0] = origArg0;
 
                     if (self) {
                         for (const char* vname : {"spr", "spr1", "sprprev", "sprprev1"}) {
-                            int cur = YYTK::GetInstVar(self, vname).AsInt(-1);
+                            int cur = Gml::GetInstVar(self, vname).AsInt(-1);
                             if (cur == proxySpr) {
-                                YYTK::SetInstVar(self, vname, RValue::FromDouble(static_cast<double>(spk->portraitSpr)));
+                                Gml::SetInstVar(self, vname, RValue::FromDouble(static_cast<double>(spk->portraitSpr)));
                             }
                         }
                         if (argc == 1 && spk->talkSndId >= 0) {
-                            YYTK::SetInstVar(self, "snd", RValue::FromDouble(static_cast<double>(spk->talkSndId)));
+                            Gml::SetInstVar(self, "snd", RValue::FromDouble(static_cast<double>(spk->talkSndId)));
                         }
-                        RValue dnRv = YYTK::GetInstVar(self, "dialog_name");
+                        RValue dnRv = Gml::GetInstVar(self, "dialog_name");
                         if (const char* dn = dnRv.AsCStr()) {
                             if (CustomDialogueDef* def = FindCustomDialogueByDialogId(dn)) {
                                 if (!def->seen) {
@@ -679,7 +679,7 @@ RValue* __cdecl HookDialogFaces(CInstance* self, CInstance* other, RValue* resul
 }
 
 void SyncCustomDialoguesOpenList() {
-    double dlgOpen = YYTK::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
+    double dlgOpen = Gml::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
     if (!DsListExists(dlgOpen)) return;
     for (const auto& def : g_CustomDialogues) {
         if (def.seen || def.encycloUnlockedByDefault) {
@@ -690,7 +690,7 @@ void SyncCustomDialoguesOpenList() {
 
 void StripCustomDialoguesOpen(EncycloSaveBackup& backup) {
     backup.strippedDialoguesOpen.clear();
-    double dlgOpen = YYTK::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
+    double dlgOpen = Gml::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
     if (!DsListExists(dlgOpen)) return;
     for (const auto& def : g_CustomDialogues) {
         if (DsListFindString(dlgOpen, def.dialogId) >= 0) {
@@ -701,7 +701,7 @@ void StripCustomDialoguesOpen(EncycloSaveBackup& backup) {
 }
 
 void RestoreCustomDialoguesOpen(const EncycloSaveBackup& backup) {
-    double dlgOpen = YYTK::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
+    double dlgOpen = Gml::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
     if (!DsListExists(dlgOpen)) return;
     for (const auto& id : backup.strippedDialoguesOpen) {
         DsListEnsureContainsString(dlgOpen, id);
@@ -717,7 +717,7 @@ void QueueCustomDialogue(const std::string& dialogId, int delayFrames) {
 }
 
 void MarkCustomDialogueSeen(CustomDialogueDef& def, bool saveToDisk) {
-    double dlgOpen = YYTK::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
+    double dlgOpen = Gml::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
     bool changed = false;
     if (!def.seen) {
         def.seen = true;
@@ -744,38 +744,38 @@ void MarkCustomDialogueSeen(CustomDialogueDef& def, bool saveToDisk) {
 
 bool LaunchCustomDialogueNow(CustomDialogueDef& def) {
     if (!OrigTextsAll) {
-        YYTK::Log(CLR_RED, "[Dialogue] OrigTextsAll unavailable; cannot launch '%s'.", def.dialogId.c_str());
+        Gml::Log(CLR_RED, "[Dialogue] OrigTextsAll unavailable; cannot launch '%s'.", def.dialogId.c_str());
         return false;
     }
-    if (YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0) {
+    if (Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))}).AsInt(0) > 0) {
         return false;
     }
 
     g_LastCreatedDialogInst = nullptr;
-    double dId = YYTK::CallBuiltin("instance_create_depth", {
+    double dId = Gml::CallBuiltin("instance_create_depth", {
         RValue::FromDouble(0.0),
         RValue::FromDouble(0.0),
         RValue::FromDouble(-13500.0),
         RValue::FromDouble(static_cast<double>(OBJ_O_DIALOG))
     }).AsDouble(-1.0);
     if (dId <= 0.0) {
-        YYTK::Log(CLR_RED, "[Dialogue] instance_create_depth(o_dialog) failed for '%s'.", def.dialogId.c_str());
+        Gml::Log(CLR_RED, "[Dialogue] instance_create_depth(o_dialog) failed for '%s'.", def.dialogId.c_str());
         return false;
     }
 
-    CInstance* dlgInst = g_LastCreatedDialogInst ? g_LastCreatedDialogInst : YYTK::GlobalInst();
-    RValue a0 = YYTK::MakeString("dialog");
-    RValue a1 = YYTK::MakeString(def.dialogId.c_str());
-    RValue a2 = YYTK::MakeString("");
+    CInstance* dlgInst = g_LastCreatedDialogInst ? g_LastCreatedDialogInst : Gml::GlobalInst();
+    RValue a0 = Gml::MakeString("dialog");
+    RValue a1 = Gml::MakeString(def.dialogId.c_str());
+    RValue a2 = Gml::MakeString("");
     RValue* argv[3] = {&a0, &a1, &a2};
     RValue res;
     OrigTextsAll(dlgInst, dlgInst, &res, 3, argv);
-    YYTK::SetInstVar(dId, "dialog_name", YYTK::MakeString(def.dialogId.c_str()));
+    Gml::SetInstVar(dId, "dialog_name", Gml::MakeString(def.dialogId.c_str()));
 
     MarkCustomDialogueSeen(def, true);
 
     ++g_CustomDialoguePlayedCount;
-    YYTK::Log(CLR_GREEN, "[Dialogue] Launched '%s' (dia_%s) -> o_dialog id=%.0f.",
+    Gml::Log(CLR_GREEN, "[Dialogue] Launched '%s' (dia_%s) -> o_dialog id=%.0f.",
               def.configKey.c_str(), def.dialogId.c_str(), dId);
     return true;
 }
@@ -804,18 +804,18 @@ void OnCardTransformedDialogue(int resultCardId) {
 
 void OnBattleStartDialogue(CInstance* fightWin) {
     if (g_AutoTestActive || !fightWin) return;
-    int fwId = ::GetInstanceId(fightWin);
+    int fwId = Gml::InstanceId(fightWin);
     if (fwId <= 0 || g_DialogSeenFightWinIds.find(fwId) != g_DialogSeenFightWinIds.end()) return;
     g_DialogSeenFightWinIds.insert(fwId);
 
-    int feCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
+    int feCnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY))}).AsInt(0);
     for (int i = 0; i < feCnt; ++i) {
-        double feId = YYTK::CallBuiltin("instance_find", {
+        double feId = Gml::CallBuiltin("instance_find", {
             RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_ENEMY)),
             RValue::FromDouble(static_cast<double>(i))
         }).AsDouble(-1.0);
         if (feId <= 0.0) continue;
-        int enemyId = YYTK::GetInstVar(feId, "enemy").AsInt(-1);
+        int enemyId = Gml::GetInstVar(feId, "enemy").AsInt(-1);
         for (const auto& def : g_CustomDialogues) {
             if (def.triggerType != DialogueTriggerType::EnemyEncounter) continue;
             if (def.usesNativeEnemySlot && def.encycloSlot == "encounter") continue;
@@ -852,7 +852,7 @@ void OnCampTickDialogues() {
     if (g_AutoTestActive) return;
 
     PollDialogueHotkeys();
-    if (YYTK::GetGlobalVar("menu_open").AsDouble(0.0) >= 0.5) return;
+    if (Gml::GetGlobalVar("menu_open").AsDouble(0.0) >= 0.5) return;
 
     if (!g_CampEnterDialogueChecked && g_CampSettleFrames >= 20) {
         g_CampEnterDialogueChecked = true;
@@ -871,14 +871,14 @@ void OnExpeditionTickDialogues() {
     g_CampEnterDialogueChecked = false;
     ++g_ExpSettleFrames;
     if (g_AutoTestActive) {
-        if (YYTK::GetGlobalVar("menu_open").AsDouble(0.0) < 0.5) {
+        if (Gml::GetGlobalVar("menu_open").AsDouble(0.0) < 0.5) {
             ProcessQueuedDialogue();
         }
         return;
     }
 
     PollDialogueHotkeys();
-    if (YYTK::GetGlobalVar("menu_open").AsDouble(0.0) >= 0.5) return;
+    if (Gml::GetGlobalVar("menu_open").AsDouble(0.0) >= 0.5) return;
 
     if (!g_ExpStartDialogueChecked && g_ExpSettleFrames >= 20) {
         g_ExpStartDialogueChecked = true;
@@ -891,7 +891,7 @@ void OnExpeditionTickDialogues() {
     }
 
     if (!g_DialogPendingKillEnemyIds.empty() &&
-        YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0) <= 0) {
+        Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_FIGHT_WINDOW))}).AsInt(0) <= 0) {
         for (int enemyId : g_DialogPendingKillEnemyIds) {
             bool queued = false;
             for (const auto& def : g_CustomDialogues) {
@@ -923,9 +923,9 @@ void ResetExpeditionDialogueState() {
 void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double argY) {
     if (!encycloSelf) return;
 
-    int type = YYTK::GetInstVar(encycloSelf, "type").AsInt(-1);
-    int sel  = YYTK::GetInstVar(encycloSelf, "select").AsInt(-1);
-    double dlgOpen = YYTK::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
+    int type = Gml::GetInstVar(encycloSelf, "type").AsInt(-1);
+    int sel  = Gml::GetInstVar(encycloSelf, "select").AsInt(-1);
+    double dlgOpen = Gml::GetGlobalVar("_dialogues_open").AsDouble(-1.0);
 
     // Step A: separate native-slot enemy dialogues from custom extra dialogues
     std::vector<std::string> extraIds;
@@ -946,18 +946,18 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
     }
 
     // Step B: keep native-slot enemy buttons synced, destroy stale custom buttons, reuse active extras
-    int existingCnt = YYTK::CallBuiltin("instance_number", {
+    int existingCnt = Gml::CallBuiltin("instance_number", {
         RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO_DIALOG))
     }).AsInt(0);
     bool hasVanillaDlgBtn = false;
     std::unordered_map<std::string, double> existingById;
     for (int i = existingCnt - 1; i >= 0; --i) {
-        double bid = YYTK::CallBuiltin("instance_find", {
+        double bid = Gml::CallBuiltin("instance_find", {
             RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO_DIALOG)),
             RValue::FromDouble(static_cast<double>(i))
         }).AsDouble(-1.0);
         if (bid <= 0.0) continue;
-        RValue di = YYTK::GetInstVar(bid, "dialog");
+        RValue di = Gml::GetInstVar(bid, "dialog");
         const char* cs = di.AsCStr();
         std::string dlgIdx = cs ? cs : "";
 
@@ -975,10 +975,10 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
             } else if (isUnlocked) {
                 openIdx = 0;
             }
-            YYTK::SetInstVar(bid, "open",     RValue::FromDouble(static_cast<double>(openIdx)));
-            YYTK::SetInstVar(bid, "disabled", RValue::FromDouble(openIdx < 0 ? 1.0 : 0.0));
+            Gml::SetInstVar(bid, "open",     RValue::FromDouble(static_cast<double>(openIdx)));
+            Gml::SetInstVar(bid, "disabled", RValue::FromDouble(openIdx < 0 ? 1.0 : 0.0));
             if (openIdx >= 0 && !ndef->title.empty()) {
-                YYTK::SetInstVar(bid, "name", YYTK::MakeString(ndef->title.c_str()));
+                Gml::SetInstVar(bid, "name", Gml::MakeString(ndef->title.c_str()));
             }
             continue;
         }
@@ -991,7 +991,7 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
             }
         }
         if (dlgIdx.rfind("cc_", 0) == 0 && !isExtra) {
-            YYTK::CallBuiltin("instance_destroy", {RValue::FromDouble(bid)});
+            Gml::CallBuiltin("instance_destroy", {RValue::FromDouble(bid)});
             continue;
         }
         if (!isExtra) {
@@ -1006,21 +1006,21 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
     // dia_create = 1 so y advances by (1-1)*22+10 = 10px instead of 32px, overlapping RESOURCE DROPS.
     if (type == 1 && !nativeForSel.empty()) {
         int neededDiaCreate = static_cast<int>((nativeForSel.size() + 1) / 2) + 1;
-        int curDiaCreate = YYTK::GetInstVar(encycloSelf, "dia_create").AsInt(0);
+        int curDiaCreate = Gml::GetInstVar(encycloSelf, "dia_create").AsInt(0);
         if (curDiaCreate > 0 && curDiaCreate < neededDiaCreate) {
-            YYTK::SetInstVar(encycloSelf, "dia_create", RValue::FromDouble(static_cast<double>(neededDiaCreate)));
-            YYTK::SetInstVar(encycloSelf, "surf_ready", RValue::FromDouble(0.0));
-            YYTK::Log(CLR_AQUA, "[Dialogue] Adjusted enemy %d dia_create %d -> %d and queued right_surf redraw.",
+            Gml::SetInstVar(encycloSelf, "dia_create", RValue::FromDouble(static_cast<double>(neededDiaCreate)));
+            Gml::SetInstVar(encycloSelf, "surf_ready", RValue::FromDouble(0.0));
+            Gml::Log(CLR_AQUA, "[Dialogue] Adjusted enemy %d dia_create %d -> %d and queued right_surf redraw.",
                       sel, curDiaCreate, neededDiaCreate);
         }
     }
 
     if (extras.empty()) return;
 
-    double curH = YYTK::GetInstVar(encycloSelf, "pedia_height_right").AsDouble(200.0);
-    double encDepth = YYTK::GetInstVar(encycloSelf, "depth").AsDouble(-11000.0);
+    double curH = Gml::GetInstVar(encycloSelf, "pedia_height_right").AsDouble(200.0);
+    double encDepth = Gml::GetInstVar(encycloSelf, "depth").AsDouble(-11000.0);
     double paneW = 310.0;
-    double shiftR = YYTK::GetInstVar(encycloSelf, "pedia_shift_right").AsDouble(0.0);
+    double shiftR = Gml::GetInstVar(encycloSelf, "pedia_shift_right").AsDouble(0.0);
 
     double btnStartY = curH + 12.0;
     if (!hasVanillaDlgBtn) {
@@ -1033,31 +1033,31 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
             RValue lRes;
             OrigEncycloLineDraw(encycloSelf, encycloSelf, &lRes, 3, lArgv);
         } else {
-            YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(120, 118, 110))});
-            YYTK::CallBuiltin("draw_line", {
+            Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(120, 118, 110))});
+            Gml::CallBuiltin("draw_line", {
                 RValue::FromDouble(argX + 6.0), RValue::FromDouble(lineY),
                 RValue::FromDouble(argX + paneW - 6.0), RValue::FromDouble(lineY)
             });
         }
 
-        RValue fb = YYTK::GetGlobalVar("font_big");
+        RValue fb = Gml::GetGlobalVar("font_big");
         if (OrigDrawSetFont) {
             RValue* fPtr = &fb;
             RValue fRes;
             OrigDrawSetFont(encycloSelf, encycloSelf, &fRes, 1, &fPtr);
         } else {
-            YYTK::CallBuiltin("draw_set_font", {fb});
+            Gml::CallBuiltin("draw_set_font", {fb});
         }
-        YYTK::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
-        YYTK::CallBuiltin("draw_set_valign", {RValue::FromDouble(0.0)});
-        YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(220, 210, 190))});
-        YYTK::CallBuiltin("draw_text", {
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(1.0)});
+        Gml::CallBuiltin("draw_set_valign", {RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(GmlRgb(220, 210, 190))});
+        Gml::CallBuiltin("draw_text", {
             RValue::FromDouble(argX + 155.0),
             RValue::FromDouble(lineY + 7.0),
-            YYTK::MakeString("DIALOGUES")
+            Gml::MakeString("DIALOGUES")
         });
-        YYTK::CallBuiltin("draw_set_halign", {RValue::FromDouble(0.0)});
-        YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(16777215.0)});
+        Gml::CallBuiltin("draw_set_halign", {RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(16777215.0)});
         btnStartY = lineY + 25.0;
     }
 
@@ -1072,11 +1072,11 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
         auto it = existingById.find(def->dialogId);
         if (it != existingById.end()) {
             btnId = it->second;
-            YYTK::SetInstVar(btnId, "x", RValue::FromDouble(btnX));
-            YYTK::SetInstVar(btnId, "y", RValue::FromDouble(btnBaseY - shiftR));
-            YYTK::SetInstVar(btnId, "depth", RValue::FromDouble(encDepth - 5.0));
+            Gml::SetInstVar(btnId, "x", RValue::FromDouble(btnX));
+            Gml::SetInstVar(btnId, "y", RValue::FromDouble(btnBaseY - shiftR));
+            Gml::SetInstVar(btnId, "depth", RValue::FromDouble(encDepth - 5.0));
         } else {
-            btnId = YYTK::CallBuiltin("instance_create_depth", {
+            btnId = Gml::CallBuiltin("instance_create_depth", {
                 RValue::FromDouble(btnX),
                 RValue::FromDouble(btnBaseY - shiftR),
                 RValue::FromDouble(encDepth - 5.0),
@@ -1095,21 +1095,21 @@ void PostPatchEncyclopediaDialogues(CInstance* encycloSelf, double argX, double 
                 openIdx = 0;
             }
             std::string label = (openIdx >= 0) ? (def->title.empty() ? def->key : def->title) : "Locked";
-            YYTK::SetInstVar(btnId, "dialog",   YYTK::MakeString(def->dialogId.c_str()));
-            YYTK::SetInstVar(btnId, "open",     RValue::FromDouble(static_cast<double>(openIdx)));
-            YYTK::SetInstVar(btnId, "disabled", RValue::FromDouble(openIdx < 0 ? 1.0 : 0.0));
-            YYTK::SetInstVar(btnId, "name",     YYTK::MakeString(label.c_str()));
-            YYTK::SetInstVar(btnId, "yy",       RValue::FromDouble(btnBaseY));
+            Gml::SetInstVar(btnId, "dialog",   Gml::MakeString(def->dialogId.c_str()));
+            Gml::SetInstVar(btnId, "open",     RValue::FromDouble(static_cast<double>(openIdx)));
+            Gml::SetInstVar(btnId, "disabled", RValue::FromDouble(openIdx < 0 ? 1.0 : 0.0));
+            Gml::SetInstVar(btnId, "name",     Gml::MakeString(label.c_str()));
+            Gml::SetInstVar(btnId, "yy",       RValue::FromDouble(btnBaseY));
             if (!s_LoggedFirstCustomDlgBtn) {
                 s_LoggedFirstCustomDlgBtn = true;
-                YYTK::Log(CLR_AQUA, "[Dialogue] Placed custom o_camp_encyclo_dialog '%s' at (%.0f,%.0f) open=%d name='%s' arg=(%.0f,%.0f)",
+                Gml::Log(CLR_AQUA, "[Dialogue] Placed custom o_camp_encyclo_dialog '%s' at (%.0f,%.0f) open=%d name='%s' arg=(%.0f,%.0f)",
                           def->dialogId.c_str(), btnX, btnBaseY, openIdx, label.c_str(), argX, argY);
             }
         }
     }
 
     double totalRows = static_cast<double>((extras.size() + 1) / 2);
-    YYTK::SetInstVar(encycloSelf, "pedia_height_right", RValue::FromDouble(btnStartY + totalRows * 24.0 + 12.0));
+    Gml::SetInstVar(encycloSelf, "pedia_height_right", RValue::FromDouble(btnStartY + totalRows * 24.0 + 12.0));
 }
 
 } // namespace CustomCardMod

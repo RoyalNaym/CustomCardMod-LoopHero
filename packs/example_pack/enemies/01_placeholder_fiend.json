@@ -6,7 +6,7 @@
     "encyclopedia_initial_articles": 1,
     "lore": [
         "^Draft notes scrawled on the margin of an old ledger.#Its silhouette stays crisp at 1:1 pixel scale inside the Common Enemies section of the Bestiary, using the game's native frame, type badges, and combat preview.",
-        "^Further entries like this one stay locked until you spend resources using Loop Hero's native unlock button.#Unlock progress is saved safely in Assets\\CustomCard\\config.ini so vanilla save files stay untouched."
+        "^Further entries like this one stay locked until you spend resources using Loop Hero's native unlock button.#Unlock progress is saved safely in Assets\\naym.loophero.customcard\\config.ini so vanilla save files stay untouched."
     ],
     "types": ["undead", "soul"],
     "stats": {

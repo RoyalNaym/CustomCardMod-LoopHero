@@ -1,19 +1,12 @@
+# Zig build, for VS use CustomCardMod.sln
 $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BuildDir = Join-Path $Root "build"
 $OutDll = Join-Path $BuildDir "LH_CustomCard.dll"
-$SrcFiles = @(
-    (Join-Path $Root "src\main.cpp"),
-    (Join-Path $Root "src\card_registry.cpp"),
-    (Join-Path $Root "src\enemy_registry.cpp"),
-    (Join-Path $Root "src\tile_mechanics.cpp"),
-    (Join-Path $Root "src\deck_menu.cpp"),
-    (Join-Path $Root "src\encyclopedia.cpp"),
-    (Join-Path $Root "src\dialogue.cpp"),
-    (Join-Path $Root "src\hooks.cpp"),
-    (Join-Path $Root "src\sprite_gen.cpp")
-)
+$SrcFiles = @(Join-Path $Root "dllmain.cpp")
+$SrcFiles += (Get-ChildItem (Join-Path $Root "src") -Filter *.cpp).FullName
+$SrcFiles += (Get-ChildItem (Join-Path $Root "SDK") -Filter *.cpp -Recurse).FullName
 
 New-Item -ItemType Directory -Force -Path $BuildDir | Out-Null
 
@@ -25,8 +18,9 @@ if (-not $Zig) {
     $ZigExe = $Zig.Source
 }
 
+# stdint.h is needed for __int64
 Write-Host "Building $OutDll using $ZigExe..."
-& $ZigExe c++ -target x86-windows-gnu -shared -O2 -std=c++20 -o $OutDll @SrcFiles -lgdi32
+& $ZigExe c++ -target x86-windows-gnu -shared -O2 -std=c++20 -Wno-nonportable-include-path -Wno-invalid-offsetof -include stdint.h "-I$Root" "-I$Root\SDK" -o $OutDll @SrcFiles -lgdi32 -luser32
 if ($LASTEXITCODE -ne 0) {
     throw "Build failed with exit code $LASTEXITCODE"
 }

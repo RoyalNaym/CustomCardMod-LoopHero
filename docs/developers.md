@@ -1,20 +1,33 @@
 # Building from Source
 
-Compiling `CustomCardMod` (`LH_CustomCard.dll`) requires [Zig](https://ziglang.org/) (`0.17+`).
+`CustomCardMod` (`LH_CustomCard.dll`, 32-bit x86) builds with either Zig or Visual Studio. Both write to `build\LH_CustomCard.dll`.
+
+**Zig** ([`0.17+`](https://ziglang.org/)):
 
 ```powershell
-# Compile CustomCardMod\build\LH_CustomCard.dll (32-bit x86 Windows DLL)
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu]` in `<Loop Hero>\Assets\CustomCard\config.ini`.
+**Visual Studio** (with the **Desktop development with C++** workload, `v145` toolset): open `CustomCardMod.sln` and build **Release | x86**. New `.cpp` files must be added to `CustomCardMod.vcxproj`; `build.ps1` picks them up automatically.
+
+YYToolkit and LoopHeroCallbackCore are MSVC builds, and Zig uses a different C++ standard library. Never pass `std::string`, `std::tuple`, or other standard library types to or from them: use the helpers in `src/gml_bindings.hpp`, or guard the code with `#ifdef _MSC_VER`.
+
+Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu]` in `<Loop Hero>\Assets\naym.loophero.customcard\config.ini`.
 
 ***
 
-### Source Layout
+### Project Layout
 
+- [`CustomCardMod.sln`](../CustomCardMod.sln) / [`CustomCardMod.vcxproj`](../CustomCardMod.vcxproj): MSBuild solution and DLL project.
+- [`dllmain.cpp`](../dllmain.cpp): `DllMain`, `PluginEntry`, `PluginUnload`, and LoopHeroCallbackCore patch registration.
+- [`PluginSetup.h`](../PluginSetup.h): Plugin name, `Misc::Print` logging helpers, and YYTK `Binds` wrappers.
+- [`SDK/`](../SDK/): Vendored YYToolkit plugin SDK sources and headers (GameMaker structures, events, and API exports).
+- [`LH/`](../LH/): Shared Loop Hero helper headers (`LHCore.h`, `CallbackCore.h`, `Config.h`, `Filesystem.h`, object/sprite enums, etc.).
 - [`src/mod_state.hpp`](../src/mod_state.hpp): Shared types, layout constants, globals, and cross-module declarations.
-- [`src/main.cpp`](../src/main.cpp): DLL entry point, main-thread init, and clean unload.
+- [`src/main.cpp`](../src/main.cpp): Main-thread initialization and clean unload cleanup.
+- [`src/gml_bindings.hpp`](../src/gml_bindings.hpp): Convenience GameMaker value helpers built on top of the vendored SDK.
+- [`src/mod_constants.hpp`](../src/mod_constants.hpp): Loop Hero 1.155 fallback RVAs, sprite IDs, and object IDs.
+- [`src/runtime_resolver.hpp`](../src/runtime_resolver.hpp): Runtime pattern scanner and script-table discovery so functions are located dynamically in memory instead of relying on fixed RVAs.
 - [`src/sprite_gen.cpp`](../src/sprite_gen.cpp): PNG header reader, RGBA PNG encoder, pure-C++ PNG decoder, and in-memory `*_build` / `*_glow` / `road_land` generator.
 - [`src/card_registry.cpp`](../src/card_registry.cpp): Pack discovery, JSON card loading, pair-aware auto-IDs, pack-scoped `config.ini`, deck list syncing, and sprite merging.
 - [`src/enemy_registry.cpp`](../src/enemy_registry.cpp): Pack JSON custom enemy loading, auto-inferred frame counts, enemy sprite strips, type-list registration, kill/death list padding, Bestiary frame synthesis, and `___enemy_stats` hook.
@@ -25,7 +38,6 @@ Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu
 - [`src/hooks.cpp`](../src/hooks.cpp): Script detours, crash pre-logger, and event pre/post callbacks.
 - [`src/json_min.hpp`](../src/json_min.hpp): Zero-dependency UTF-8 JSON parser.
 - [`src/detour.hpp`](../src/detour.hpp): 5-byte and 6-byte inline x86 detour helper.
-- [`src/yytk_min.hpp`](../src/yytk_min.hpp): Pure-C ABI-stable YYToolkit and GameMaker bindings.
 
 ***
 

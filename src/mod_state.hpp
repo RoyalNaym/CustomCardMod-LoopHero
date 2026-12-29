@@ -1,6 +1,9 @@
 #pragma once
 
-#include "yytk_min.hpp"
+#include "../PluginSetup.h"
+#include "../LH/CallbackCore.h"
+#include "gml_bindings.hpp"
+#include "mod_constants.hpp"
 #include "detour.hpp"
 #include "json_min.hpp"
 
@@ -299,7 +302,7 @@ struct CustomEnemyDef {
     }
 };
 
-// TEMPLATE: Custom cards are loaded dynamically from <Loop Hero>\Assets\CustomCard\packs\<packId>\cards\*.json.
+// TEMPLATE: Custom cards are loaded dynamically from <Loop Hero>\Assets\naym.loophero.customcard\packs\<packId>\cards\*.json.
 struct CustomCardDef {
     int id = -1;
     int cardType = CARD_TYPE_LANDSCAPE;
@@ -443,16 +446,7 @@ struct CustomCardDef {
     bool HasWanderOccupant() const { return effWanderDaily && wanderOccupantEnemyId >= 0; }
 };
 
-// CallbackCore exports
-using FNCoreReady = bool(*)();
-using FNPatchCallback = int(*)(void* codeEvent, void* rawCCAttr);
-using FNInstallPatch = void(*)(FNPatchCallback);
-
-struct CallbackCoreAttributes {
-    int call;
-};
-constexpr int CC_CALL_CANCELLED = 0;  // Set by CallbackCore in PostPatch when a PrePatch returned CC_RETURN_CANCEL
-constexpr int CC_RETURN_CANCEL  = -1; // Return value from CodePrePatch that tells CallbackCore to skip CallOriginal
+constexpr int CC_RETURN_CANCEL = YYTK_DONTCALL; // skips the original event
 
 struct TileFlashEntry {
     int spr = -1;
@@ -807,10 +801,6 @@ extern double g_LastCustomCritBaseDmg;
 extern double g_LastCustomCritMult;
 extern double g_LastCustomCritSplashDmg;
 
-extern YYTKPlugin* g_PluginObject;
-extern FNInstallPatch pInstallPrePatch;
-extern FNInstallPatch pInstallPostPatch;
-
 extern bool g_MainInitAttempted;
 extern bool g_AssetsLoaded;
 extern bool g_HooksInstalled;
@@ -1092,8 +1082,8 @@ RValue* __cdecl HookEnemySpawnDirection(CInstance* self, CInstance* other, RValu
 RValue* __cdecl HookHeroDamage(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 RValue* __cdecl HookEnemyDamage(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
 RValue* __cdecl HookFileIniReadReal(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args);
-int CodePrePatch(void* rawEvent, void* rawCCAttr);
-int CodePostPatch(void* rawEvent, void* rawCCAttr);
+int CodePrePatch(YYTKCodeEvent* codeEvent, void* rawCCAttr);
+int CodePostPatch(YYTKCodeEvent* codeEvent, void* rawCCAttr);
 
 // Cross-module declarations: sprite_gen.cpp
 bool WriteRgbaPngFile(const char* path, int w, int h, const uint8_t* rgba);
@@ -1168,5 +1158,6 @@ inline void AutoTestOnEvent(const char*, CInstance*) {}
 // Cross-module declarations: main.cpp
 bool IsYYToolkitInitComplete();
 void InitOnMainThread(const char* triggerEvent);
+void ShutdownMod();
 
 } // namespace CustomCardMod

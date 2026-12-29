@@ -28,7 +28,7 @@ std::string NormalizeSlashes(std::string s) {
 }
 
 void GetConfigPathLocal(char* out, size_t cap) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\config.ini", YYTK::g_ExeDir);
+    snprintf(out, cap, "%sconfig.ini", Gml::g_AssetDir.c_str());
 }
 
 struct TempFileCleaner {
@@ -55,7 +55,7 @@ void ApplyPlacementRule(CustomCardDef& def, const std::string& rawRule) {
         def.swapPlaceId = MEADOW_CARD_ID;
         def.placeObjId  = OBJ_O_NOT_ROAD;
     } else {
-        YYTK::Log(CLR_YELLOW, "Card %s has unknown placement rule '%s'; keeping default.",
+        Gml::Log(CLR_YELLOW, "Card %s has unknown placement rule '%s'; keeping default.",
                   def.key.c_str(), rawRule.c_str());
     }
 }
@@ -105,12 +105,8 @@ void DiscoverEnabledPacks() {
     g_AllDiscoveredPacks.clear();
     g_LoadedPacks.clear();
 
-    char customRoot[MAX_PATH];
-    snprintf(customRoot, sizeof(customRoot), "%s\\Assets\\CustomCard", YYTK::g_ExeDir);
-    CreateDirectoryA(customRoot, nullptr);
-
     char packsRoot[MAX_PATH];
-    snprintf(packsRoot, sizeof(packsRoot), "%s\\Assets\\CustomCard\\packs", YYTK::g_ExeDir);
+    snprintf(packsRoot, sizeof(packsRoot), "%spacks", Gml::g_AssetDir.c_str());
     CreateDirectoryA(packsRoot, nullptr);
 
     char cfgPath[MAX_PATH];
@@ -153,7 +149,7 @@ void DiscoverEnabledPacks() {
                 info.iconFile = root.GetString("icon");
                 info.enabled = root.GetBool("enabled", true);
             } else {
-                YYTK::Log(CLR_YELLOW, "Failed to parse %s: %s (using defaults).", manifestPath.c_str(), err.c_str());
+                Gml::Log(CLR_YELLOW, "Failed to parse %s: %s (using defaults).", manifestPath.c_str(), err.c_str());
             }
         }
 
@@ -168,7 +164,7 @@ void DiscoverEnabledPacks() {
         g_AllDiscoveredPacks.push_back(info);
 
         if (info.enabled) {
-            YYTK::Log(CLR_AQUA, "Discovered pack '%s' (%s%s%s) -> %s",
+            Gml::Log(CLR_AQUA, "Discovered pack '%s' (%s%s%s) -> %s",
                       info.id.c_str(),
                       info.name.c_str(),
                       info.version.empty() ? "" : " v",
@@ -176,12 +172,12 @@ void DiscoverEnabledPacks() {
                       info.dirPath.c_str());
             g_LoadedPacks.push_back(std::move(info));
         } else {
-            YYTK::Log(CLR_YELLOW, "Skipping disabled pack '%s' (%s).", info.id.c_str(), info.name.c_str());
+            Gml::Log(CLR_YELLOW, "Skipping disabled pack '%s' (%s).", info.id.c_str(), info.name.c_str());
         }
     }
 
-    YYTK::Log(CLR_GREEN, "Discovered %zu enabled / %zu total pack(s) in Assets\\CustomCard\\packs.",
-              g_LoadedPacks.size(), g_AllDiscoveredPacks.size());
+    Gml::Log(CLR_GREEN, "Discovered %zu enabled / %zu total pack(s) in %s.",
+              g_LoadedPacks.size(), g_AllDiscoveredPacks.size(), packsRoot);
 }
 
 void LoadPackIconSprites() {
@@ -204,8 +200,8 @@ void LoadPackIconSprites() {
         if (!pack.iconFile.empty()) {
             std::string fullPath = ResolvePackAssetPath(pack.iconFile, pack.dirPath, pack.dirPath);
             if (!fullPath.empty() && FileExistsRegular(fullPath)) {
-                int spr = YYTK::CallBuiltin("sprite_add", {
-                    YYTK::MakeString(fullPath.c_str()),
+                int spr = Gml::CallBuiltin("sprite_add", {
+                    Gml::MakeString(fullPath.c_str()),
                     RValue::FromDouble(1.0),
                     RValue::FromBool(false),
                     RValue::FromBool(false),
@@ -216,14 +212,14 @@ void LoadPackIconSprites() {
                     pack.iconSpr = spr;
                     ++loadedIcons;
                 } else {
-                    YYTK::Log(CLR_YELLOW, "Failed to load pack icon '%s' for pack '%s'.", fullPath.c_str(), pack.id.c_str());
+                    Gml::Log(CLR_YELLOW, "Failed to load pack icon '%s' for pack '%s'.", fullPath.c_str(), pack.id.c_str());
                 }
             } else {
-                YYTK::Log(CLR_YELLOW, "Pack icon not found for '%s': %s", pack.id.c_str(), pack.iconFile.c_str());
+                Gml::Log(CLR_YELLOW, "Pack icon not found for '%s': %s", pack.id.c_str(), pack.iconFile.c_str());
             }
         }
     }
-    YYTK::Log(CLR_AQUA, "Loaded %d pack icon sprite(s) across %zu discovered pack(s).",
+    Gml::Log(CLR_AQUA, "Loaded %d pack icon sprite(s) across %zu discovered pack(s).",
               loadedIcons, g_AllDiscoveredPacks.size());
 }
 
@@ -552,39 +548,39 @@ bool ResolveSoundReference(const std::string& raw, const std::string& jsonDir, c
 int LoadCustomOrVanillaSound(const std::string& filePath, const std::string& vanillaName) {
     if (!filePath.empty()) {
         if (!FileExistsRegular(filePath)) {
-            YYTK::Log(CLR_YELLOW, "Custom sound file not found: %s", filePath.c_str());
+            Gml::Log(CLR_YELLOW, "Custom sound file not found: %s", filePath.c_str());
         } else {
-            int snd = YYTK::CallBuiltin("audio_create_stream", {YYTK::MakeString(filePath.c_str())}).AsInt(-1);
+            int snd = Gml::CallBuiltin("audio_create_stream", {Gml::MakeString(filePath.c_str())}).AsInt(-1);
             if (snd >= 0) {
                 g_LoadedAudioStreams.push_back(snd);
-                YYTK::Log(CLR_GREEN, "Loaded custom sound stream %s -> snd=%d", filePath.c_str(), snd);
+                Gml::Log(CLR_GREEN, "Loaded custom sound stream %s -> snd=%d", filePath.c_str(), snd);
                 return snd;
             }
-            YYTK::Log(CLR_RED, "audio_create_stream failed for: %s", filePath.c_str());
+            Gml::Log(CLR_RED, "audio_create_stream failed for: %s", filePath.c_str());
         }
     }
     if (!vanillaName.empty()) {
-        int snd = YYTK::CallBuiltin("asset_get_index", {YYTK::MakeString(vanillaName.c_str())}).AsInt(-1);
-        if (snd >= 0 && YYTK::CallBuiltin("audio_exists", {RValue::FromDouble(static_cast<double>(snd))}).AsDouble(0.0) > 0.5) {
-            YYTK::Log(CLR_AQUA, "Resolved vanilla sound '%s' -> snd=%d", vanillaName.c_str(), snd);
+        int snd = Gml::CallBuiltin("asset_get_index", {Gml::MakeString(vanillaName.c_str())}).AsInt(-1);
+        if (snd >= 0 && Gml::CallBuiltin("audio_exists", {RValue::FromDouble(static_cast<double>(snd))}).AsDouble(0.0) > 0.5) {
+            Gml::Log(CLR_AQUA, "Resolved vanilla sound '%s' -> snd=%d", vanillaName.c_str(), snd);
             return snd;
         }
-        YYTK::Log(CLR_YELLOW, "Vanilla sound asset not found: '%s'", vanillaName.c_str());
+        Gml::Log(CLR_YELLOW, "Vanilla sound asset not found: '%s'", vanillaName.c_str());
     }
     return -1;
 }
 
 void PlayCustomOrVanillaSound(int sndId) {
     if (sndId < 0) return;
-    double inst = YYTK::CallBuiltin("audio_play_sound", {
+    double inst = Gml::CallBuiltin("audio_play_sound", {
         RValue::FromDouble(static_cast<double>(sndId)),
         RValue::FromDouble(10.0),
         RValue::FromBool(false)
     }).AsDouble(-1.0);
     if (inst < 0.0) return;
 
-    double volAll = YYTK::GetGlobalVar("volume_all").AsDouble(1.0);
-    double volEff = YYTK::GetGlobalVar("volume_eff").AsDouble(1.0);
+    double volAll = Gml::GetGlobalVar("volume_all").AsDouble(1.0);
+    double volEff = Gml::GetGlobalVar("volume_eff").AsDouble(1.0);
     if (volAll > 1.0) volAll /= 100.0;
     if (volEff > 1.0) volEff /= 100.0;
     if (volAll < 0.0) volAll = 0.0;
@@ -592,7 +588,7 @@ void PlayCustomOrVanillaSound(int sndId) {
     if (volEff < 0.0) volEff = 0.0;
     if (volEff > 1.0) volEff = 1.0;
     double gain = volAll * volEff;
-    YYTK::CallBuiltin("audio_sound_gain", {
+    Gml::CallBuiltin("audio_sound_gain", {
         RValue::FromDouble(inst),
         RValue::FromDouble(gain),
         RValue::FromDouble(0.0)
@@ -602,7 +598,7 @@ void PlayCustomOrVanillaSound(int sndId) {
 void UnloadCustomAudioStreams() {
     for (int snd : g_LoadedAudioStreams) {
         if (snd >= 0) {
-            YYTK::CallBuiltin("audio_destroy_stream", {RValue::FromDouble(static_cast<double>(snd))});
+            Gml::CallBuiltin("audio_destroy_stream", {RValue::FromDouble(static_cast<double>(snd))});
         }
     }
     g_LoadedAudioStreams.clear();
@@ -702,12 +698,12 @@ void LoadCustomCardDefs() {
             JsonValue root;
             std::string err;
             if (!ParseJsonFile(fullPath.c_str(), root, err)) {
-                YYTK::Log(CLR_RED, "Failed to parse card JSON %s\\%s: %s",
+                Gml::Log(CLR_RED, "Failed to parse card JSON %s\\%s: %s",
                           pack.id.c_str(), fileName.c_str(), err.c_str());
                 continue;
             }
             if (!root.IsObject()) {
-                YYTK::Log(CLR_RED, "Card JSON %s\\%s root must be an object; skipping.",
+                Gml::Log(CLR_RED, "Card JSON %s\\%s root must be an object; skipping.",
                           pack.id.c_str(), fileName.c_str());
                 continue;
             }
@@ -725,7 +721,7 @@ void LoadCustomCardDefs() {
             bool catOk = false;
             def.cardType = ParseCategory(root.Find("category"), catOk);
             if (!catOk) {
-                YYTK::Log(CLR_YELLOW, "Card %s:%s has unknown category; defaulting to landscape.",
+                Gml::Log(CLR_YELLOW, "Card %s:%s has unknown category; defaulting to landscape.",
                           pack.id.c_str(), fileName.c_str());
             }
             ApplyCategoryDefaults(def);
@@ -915,7 +911,7 @@ void LoadCustomCardDefs() {
                     if (ParseResourceDropObject(rd, ResourceTrigger::OnPlace, spec)) {
                         def.resourceDrops.push_back(std::move(spec));
                     } else {
-                        YYTK::Log(CLR_YELLOW, "Card %s has invalid resource_drop entry; ignoring.", def.configKey.c_str());
+                        Gml::Log(CLR_YELLOW, "Card %s has invalid resource_drop entry; ignoring.", def.configKey.c_str());
                     }
                 }
                 if (const JsonValue* rds = effects->Find("resource_drops"); rds && rds->IsArray()) {
@@ -924,7 +920,7 @@ void LoadCustomCardDefs() {
                         if (ParseResourceDropObject(&item, ResourceTrigger::OnPlace, spec)) {
                             def.resourceDrops.push_back(std::move(spec));
                         } else {
-                            YYTK::Log(CLR_YELLOW, "Card %s has invalid resource_drops entry; ignoring.", def.configKey.c_str());
+                            Gml::Log(CLR_YELLOW, "Card %s has invalid resource_drops entry; ignoring.", def.configKey.c_str());
                         }
                     }
                 }
@@ -1021,12 +1017,12 @@ void LoadCustomCardDefs() {
             if (idVal && idVal->IsNumber()) {
                 int explicitId = static_cast<int>(llround(idVal->numVal));
                 if (explicitId < FIRST_CUSTOM_CARD_ID) {
-                    YYTK::Log(CLR_RED, "Card %s\\%s has invalid id=%d (must be >= %d); skipping.",
+                    Gml::Log(CLR_RED, "Card %s\\%s has invalid id=%d (must be >= %d); skipping.",
                               pack.id.c_str(), fileName.c_str(), explicitId, FIRST_CUSTOM_CARD_ID);
                     continue;
                 }
                 if (usedIds.find(explicitId) != usedIds.end()) {
-                    YYTK::Log(CLR_RED, "Card %s\\%s duplicates id=%d; skipping.",
+                    Gml::Log(CLR_RED, "Card %s\\%s duplicates id=%d; skipping.",
                               pack.id.c_str(), fileName.c_str(), explicitId);
                     continue;
                 }
@@ -1104,7 +1100,7 @@ void LoadCustomCardDefs() {
             if (const CustomCardDef* target = FindCustomCardByKey(def.clusterResultKey, def.packId)) {
                 def.clusterResultId = target->id;
             } else {
-                YYTK::Log(CLR_YELLOW, "Card %s cluster_3x3 references unknown result_key '%s'",
+                Gml::Log(CLR_YELLOW, "Card %s cluster_3x3 references unknown result_key '%s'",
                           def.configKey.c_str(), def.clusterResultKey.c_str());
             }
         }
@@ -1112,7 +1108,7 @@ void LoadCustomCardDefs() {
             if (const CustomCardDef* target = FindCustomCardByKey(def.convertResultKey, def.packId)) {
                 def.convertResultId = target->id;
             } else {
-                YYTK::Log(CLR_YELLOW, "Card %s on_place_convert_adjacent references unknown result_key '%s'",
+                Gml::Log(CLR_YELLOW, "Card %s on_place_convert_adjacent references unknown result_key '%s'",
                           def.configKey.c_str(), def.convertResultKey.c_str());
             }
         }
@@ -1120,7 +1116,7 @@ void LoadCustomCardDefs() {
             if (const CustomCardDef* target = FindCustomCardByKey(nkey, def.packId)) {
                 def.effDailyAdjNeighborIds.push_back(target->id);
             } else {
-                YYTK::Log(CLR_YELLOW, "Card %s daily_adjacent_heal references unknown neighbor_key '%s'",
+                Gml::Log(CLR_YELLOW, "Card %s daily_adjacent_heal references unknown neighbor_key '%s'",
                           def.configKey.c_str(), nkey.c_str());
             }
         }
@@ -1129,7 +1125,7 @@ void LoadCustomCardDefs() {
                 if (const CustomCardDef* target = FindCustomCardByKey(nkey, def.packId)) {
                     rule.neighborIds.push_back(target->id);
                 } else {
-                    YYTK::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown neighbor_key '%s'",
+                    Gml::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown neighbor_key '%s'",
                               def.configKey.c_str(), nkey.c_str());
                 }
             }
@@ -1137,7 +1133,7 @@ void LoadCustomCardDefs() {
                 if (const CustomCardDef* target = FindCustomCardByKey(rule.resultKey, def.packId)) {
                     rule.resultId = target->id;
                 } else {
-                    YYTK::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown result_key '%s'",
+                    Gml::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown result_key '%s'",
                               def.configKey.c_str(), rule.resultKey.c_str());
                 }
             }
@@ -1145,7 +1141,7 @@ void LoadCustomCardDefs() {
                 if (const CustomCardDef* target = FindCustomCardByKey(rule.neighborResultKey, def.packId)) {
                     rule.neighborResultId = target->id;
                 } else {
-                    YYTK::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown neighbor_result_key '%s'",
+                    Gml::Log(CLR_YELLOW, "Card %s adjacency_transform references unknown neighbor_result_key '%s'",
                               def.configKey.c_str(), rule.neighborResultKey.c_str());
                 }
             }
@@ -1153,30 +1149,30 @@ void LoadCustomCardDefs() {
         if (!def.pairedCardKey.empty()) {
             CustomCardDef* target = FindCustomCardByKey(def.pairedCardKey, def.packId);
             if (!target) {
-                YYTK::Log(CLR_YELLOW, "Card %s paired_card_key references unknown card '%s'",
+                Gml::Log(CLR_YELLOW, "Card %s paired_card_key references unknown card '%s'",
                           def.configKey.c_str(), def.pairedCardKey.c_str());
             } else if (target->id == def.id) {
-                YYTK::Log(CLR_YELLOW, "Card %s cannot pair with itself.", def.configKey.c_str());
+                Gml::Log(CLR_YELLOW, "Card %s cannot pair with itself.", def.configKey.c_str());
             } else if (target->isTransformedOnly) {
-                YYTK::Log(CLR_YELLOW, "Card %s cannot pair with transformed-only card %s.",
+                Gml::Log(CLR_YELLOW, "Card %s cannot pair with transformed-only card %s.",
                           def.configKey.c_str(), target->configKey.c_str());
             } else if (target->cardType != def.cardType) {
-                YYTK::Log(CLR_YELLOW, "Card %s (type=%d) cannot pair with %s (type=%d): categories must match.",
+                Gml::Log(CLR_YELLOW, "Card %s (type=%d) cannot pair with %s (type=%d): categories must match.",
                           def.configKey.c_str(), def.cardType, target->configKey.c_str(), target->cardType);
             } else if (target->id != def.id + 1) {
-                YYTK::Log(CLR_YELLOW, "Card %s (id=%d) cannot pair with %s (id=%d): Loop Hero's native card_double requires consecutive IDs (secondary.id == primary.id + 1).",
+                Gml::Log(CLR_YELLOW, "Card %s (id=%d) cannot pair with %s (id=%d): Loop Hero's native card_double requires consecutive IDs (secondary.id == primary.id + 1).",
                           def.configKey.c_str(), def.id, target->configKey.c_str(), target->id);
             } else {
                 def.pairedCardId = target->id;
                 target->isPairedSecondary = true;
-                YYTK::Log(CLR_AQUA, "Card %s (id=%d) paired with %s (id=%d).",
+                Gml::Log(CLR_AQUA, "Card %s (id=%d) paired with %s (id=%d).",
                           def.configKey.c_str(), def.id, target->configKey.c_str(), target->id);
             }
         } else if (def.pairedCardId >= 0) {
             CustomCardDef* target = FindCustomCard(def.pairedCardId);
             if (target && target->id == def.id + 1 && !target->isTransformedOnly && target->cardType == def.cardType) {
                 target->isPairedSecondary = true;
-                YYTK::Log(CLR_AQUA, "Card %s (id=%d) paired with %s (id=%d).",
+                Gml::Log(CLR_AQUA, "Card %s (id=%d) paired with %s (id=%d).",
                           def.configKey.c_str(), def.id, target->configKey.c_str(), target->id);
             } else {
                 def.pairedCardId = -1;
@@ -1184,7 +1180,7 @@ void LoadCustomCardDefs() {
         }
     }
 
-    YYTK::Log(CLR_GREEN, "Loaded %zu custom card(s) from %zu enabled pack(s) (id range %d..%d).",
+    Gml::Log(CLR_GREEN, "Loaded %zu custom card(s) from %zu enabled pack(s) (id range %d..%d).",
               g_CustomCards.size(), g_LoadedPacks.size(), g_CustomCardMinId, g_CustomCardMaxId);
 }
 
@@ -1214,7 +1210,7 @@ double GmlRgb(int r, int g, int b) {
 }
 
 void GetConfigPath(char* out, size_t cap) {
-    snprintf(out, cap, "%s\\Assets\\CustomCard\\config.ini", YYTK::g_ExeDir);
+    snprintf(out, cap, "%sconfig.ini", Gml::g_AssetDir.c_str());
 }
 
 void LoadConfig() {
@@ -1362,53 +1358,53 @@ void SaveConfig() {
 // GML helpers (verified GMS2 ds_type values: ds_type_list=2, ds_type_grid=5)
 // ---------------------------------------------------------------------------
 RValue BuildCardTextArray(const CustomCardDef& def) {
-    RValue arr = YYTK::CallBuiltin("array_create", {RValue::FromDouble(4.0), YYTK::MakeString("")});
+    RValue arr = Gml::CallBuiltin("array_create", {RValue::FromDouble(4.0), Gml::MakeString("")});
     if ((arr.Kind & 0x0FFFFFF) != VALUE_ARRAY) {
-        YYTK::Log(CLR_RED, "BuildCardTextArray: array_create returned Kind=0x%X", arr.Kind);
+        Gml::Log(CLR_RED, "BuildCardTextArray: array_create returned Kind=0x%X", arr.Kind);
         return arr;
     }
-    YYTK::CallBuiltin("array_set", {arr, RValue::FromDouble(0.0), YYTK::MakeString(def.name.c_str())});
-    YYTK::CallBuiltin("array_set", {arr, RValue::FromDouble(1.0), YYTK::MakeString(def.flavor.c_str())});
-    YYTK::CallBuiltin("array_set", {arr, RValue::FromDouble(2.0), YYTK::MakeString(def.effectsUtf8.c_str())});
-    YYTK::CallBuiltin("array_set", {arr, RValue::FromDouble(3.0), YYTK::MakeString("")});
+    Gml::CallBuiltin("array_set", {arr, RValue::FromDouble(0.0), Gml::MakeString(def.name.c_str())});
+    Gml::CallBuiltin("array_set", {arr, RValue::FromDouble(1.0), Gml::MakeString(def.flavor.c_str())});
+    Gml::CallBuiltin("array_set", {arr, RValue::FromDouble(2.0), Gml::MakeString(def.effectsUtf8.c_str())});
+    Gml::CallBuiltin("array_set", {arr, RValue::FromDouble(3.0), Gml::MakeString("")});
     return arr;
 }
 
 void ApplyCardFieldsToInstance(CInstance* inst, const CustomCardDef& def) {
     if (!inst) return;
     RValue textArr = BuildCardTextArray(def);
-    YYTK::SetInstVar(inst, "name", YYTK::MakeString(def.name.c_str()));
-    YYTK::SetInstVar(inst, "text", textArr);
-    YYTK::SetInstVar(inst, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
-    YYTK::SetInstVar(inst, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
+    Gml::SetInstVar(inst, "name", Gml::MakeString(def.name.c_str()));
+    Gml::SetInstVar(inst, "text", textArr);
+    Gml::SetInstVar(inst, "backind", RValue::FromDouble(static_cast<double>(def.backind)));
+    Gml::SetInstVar(inst, "card_type", RValue::FromDouble(static_cast<double>(def.cardType)));
 }
 
 void ApplyCardFieldsToTileId(double tileId, const CustomCardDef& def) {
     if (tileId <= 0.0) return;
     RValue textArr = BuildCardTextArray(def);
-    YYTK::SetInstVar(tileId, "name", YYTK::MakeString(def.name.c_str()));
-    YYTK::SetInstVar(tileId, "text", textArr);
+    Gml::SetInstVar(tileId, "name", Gml::MakeString(def.name.c_str()));
+    Gml::SetInstVar(tileId, "text", textArr);
 }
 
 bool DsListExists(double listId) {
     if (listId < 0.0) return false;
-    return YYTK::CallBuiltin("ds_exists", {RValue::FromDouble(listId), RValue::FromDouble(2.0)}).AsDouble() > 0.5;
+    return Gml::CallBuiltin("ds_exists", {RValue::FromDouble(listId), RValue::FromDouble(2.0)}).AsDouble() > 0.5;
 }
 
 bool DsGridExists(double gridId) {
     if (gridId < 0.0) return false;
-    return YYTK::CallBuiltin("ds_exists", {RValue::FromDouble(gridId), RValue::FromDouble(5.0)}).AsDouble() > 0.5;
+    return Gml::CallBuiltin("ds_exists", {RValue::FromDouble(gridId), RValue::FromDouble(5.0)}).AsDouble() > 0.5;
 }
 
 int DsListFindCard(double listId, int cardId) {
     if (!DsListExists(listId)) return -1;
-    return YYTK::CallBuiltin("ds_list_find_index", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(cardId))}).AsInt(-1);
+    return Gml::CallBuiltin("ds_list_find_index", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(cardId))}).AsInt(-1);
 }
 
 void DsListEnsureContains(double listId, int cardId) {
     if (!DsListExists(listId)) return;
     if (DsListFindCard(listId, cardId) < 0) {
-        YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(cardId))});
+        Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(cardId))});
     }
 }
 
@@ -1417,55 +1413,55 @@ void DsListRemoveAllCard(double listId, int cardId) {
     for (int guard = 0; guard < 128; ++guard) {
         int idx = DsListFindCard(listId, cardId);
         if (idx < 0) break;
-        YYTK::CallBuiltin("ds_list_delete", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(idx))});
+        Gml::CallBuiltin("ds_list_delete", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(idx))});
     }
 }
 
 void EnsureCampListCoversCustomCards() {
     if (g_CustomCards.empty() || g_CustomCardMaxId < g_OrigCardFaceCount) return;
-    double campList = YYTK::GetGlobalVar("camp_list").AsDouble(-1.0);
+    double campList = Gml::GetGlobalVar("camp_list").AsDouble(-1.0);
     if (!DsListExists(campList)) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1);
     if (sz < 0) return;
     if (g_OrigCampListSize < 0 && sz > 0) {
         g_OrigCampListSize = sz;
-        YYTK::Log(CLR_AQUA, "Vanilla camp_list size = %d", sz);
+        Gml::Log(CLR_AQUA, "Vanilla camp_list size = %d", sz);
     }
     while (sz <= g_CustomCardMaxId) {
-        YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(campList), RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(campList), RValue::FromDouble(0.0)});
         ++sz;
     }
 }
 
 void RestoreCampListOriginalSize() {
     if (g_OrigCampListSize <= 0) return;
-    double campList = YYTK::GetGlobalVar("camp_list").AsDouble(-1.0);
+    double campList = Gml::GetGlobalVar("camp_list").AsDouble(-1.0);
     if (!DsListExists(campList)) return;
     for (int guard = 0; guard < 256; ++guard) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(campList)}).AsInt(-1);
         if (sz <= g_OrigCampListSize) break;
-        YYTK::CallBuiltin("ds_list_delete", {RValue::FromDouble(campList), RValue::FromDouble(static_cast<double>(sz - 1))});
+        Gml::CallBuiltin("ds_list_delete", {RValue::FromDouble(campList), RValue::FromDouble(static_cast<double>(sz - 1))});
     }
 }
 
 void EnsureCardDeckCoversCustomCards() {
     if (g_CustomCards.empty() || g_CustomCardMaxId < g_OrigCardFaceCount) return;
-    double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
+    double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
     if (!DsListExists(deckList)) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(-1);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(-1);
     if (sz < 0) return;
     if (g_OrigCardDeckSize < 0 && sz > 0) {
         g_OrigCardDeckSize = (sz > g_OrigCardFaceCount) ? g_OrigCardFaceCount : sz;
-        YYTK::Log(CLR_AQUA, "Vanilla card_deck size = %d (raw=%d)", g_OrigCardDeckSize, sz);
+        Gml::Log(CLR_AQUA, "Vanilla card_deck size = %d (raw=%d)", g_OrigCardDeckSize, sz);
     }
     while (sz <= g_CustomCardMaxId) {
         double fillVal = (sz < g_OrigCardFaceCount || IsPaddingCardId(sz)) ? -1.0 : 0.0;
-        YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(deckList), RValue::FromDouble(fillVal)});
+        Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(deckList), RValue::FromDouble(fillVal)});
         ++sz;
     }
     for (int pid = g_OrigCardFaceCount; pid <= g_CustomCardMaxId; ++pid) {
         if (!IsPaddingCardId(pid)) continue;
-        YYTK::CallBuiltin("ds_list_replace", {
+        Gml::CallBuiltin("ds_list_replace", {
             RValue::FromDouble(deckList),
             RValue::FromDouble(static_cast<double>(pid)),
             RValue::FromDouble(-1.0)
@@ -1476,9 +1472,9 @@ void EnsureCardDeckCoversCustomCards() {
 static void TrimDsListToMaxSize(double listId, int maxSize) {
     if (maxSize <= 0 || !DsListExists(listId)) return;
     for (int guard = 0; guard < 512; ++guard) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(-1);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(-1);
         if (sz <= maxSize) break;
-        YYTK::CallBuiltin("ds_list_delete", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(sz - 1))});
+        Gml::CallBuiltin("ds_list_delete", {RValue::FromDouble(listId), RValue::FromDouble(static_cast<double>(sz - 1))});
     }
 }
 
@@ -1487,14 +1483,14 @@ void RestoreCardDeckOriginalSize() {
     int targetSz = (g_OrigCardDeckSize > 0 && g_OrigCardDeckSize <= g_OrigCardFaceCount)
                        ? g_OrigCardDeckSize
                        : g_OrigCardFaceCount;
-    TrimDsListToMaxSize(YYTK::GetGlobalVar("card_deck").AsDouble(-1.0), targetSz);
-    TrimDsListToMaxSize(YYTK::GetGlobalVar("card_deck_last").AsDouble(-1.0), g_OrigCardFaceCount);
+    TrimDsListToMaxSize(Gml::GetGlobalVar("card_deck").AsDouble(-1.0), targetSz);
+    TrimDsListToMaxSize(Gml::GetGlobalVar("card_deck_last").AsDouble(-1.0), g_OrigCardFaceCount);
 
-    RValue decksArr = YYTK::GetGlobalVar("carddeck");
+    RValue decksArr = Gml::GetGlobalVar("carddeck");
     if ((decksArr.Kind & 0x0FFFFFF) == VALUE_ARRAY) {
-        int len = YYTK::CallBuiltin("array_length", {decksArr}).AsInt(0);
+        int len = Gml::CallBuiltin("array_length", {decksArr}).AsInt(0);
         for (int i = 0; i < len; ++i) {
-            double listId = YYTK::CallBuiltin("array_get", {decksArr, RValue::FromDouble(static_cast<double>(i))}).AsDouble(-1.0);
+            double listId = Gml::CallBuiltin("array_get", {decksArr, RValue::FromDouble(static_cast<double>(i))}).AsDouble(-1.0);
             TrimDsListToMaxSize(listId, g_OrigCardFaceCount);
         }
     }
@@ -1502,39 +1498,39 @@ void RestoreCardDeckOriginalSize() {
 
 void EnsureStatBuildCardListCoversCustomCards() {
     if (g_CustomCards.empty() || g_CustomCardMaxId < g_OrigCardFaceCount) return;
-    double statList = YYTK::GetGlobalVar("stat_build_card_list").AsDouble(-1.0);
+    double statList = Gml::GetGlobalVar("stat_build_card_list").AsDouble(-1.0);
     if (!DsListExists(statList)) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1);
     if (sz < 0) return;
     if (g_OrigStatBuildCardListSize < 0 && sz > 0) {
         g_OrigStatBuildCardListSize = sz;
-        YYTK::Log(CLR_AQUA, "Vanilla stat_build_card_list size = %d", sz);
+        Gml::Log(CLR_AQUA, "Vanilla stat_build_card_list size = %d", sz);
     }
     while (sz <= g_CustomCardMaxId) {
-        YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(statList), RValue::FromDouble(0.0)});
+        Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(statList), RValue::FromDouble(0.0)});
         ++sz;
     }
 }
 
 void RestoreStatBuildCardListOriginalSize() {
     if (g_OrigStatBuildCardListSize <= 0) return;
-    double statList = YYTK::GetGlobalVar("stat_build_card_list").AsDouble(-1.0);
+    double statList = Gml::GetGlobalVar("stat_build_card_list").AsDouble(-1.0);
     if (!DsListExists(statList)) return;
     for (int guard = 0; guard < 256; ++guard) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(statList)}).AsInt(-1);
         if (sz <= g_OrigStatBuildCardListSize) break;
-        YYTK::CallBuiltin("ds_list_delete", {RValue::FromDouble(statList), RValue::FromDouble(static_cast<double>(sz - 1))});
+        Gml::CallBuiltin("ds_list_delete", {RValue::FromDouble(statList), RValue::FromDouble(static_cast<double>(sz - 1))});
     }
 }
 
 void SyncCustomCardInGlobalDeck(const CustomCardDef& def) {
     EnsureCardDeckCoversCustomCards();
-    double deckList = YYTK::GetGlobalVar("card_deck").AsDouble(-1.0);
+    double deckList = Gml::GetGlobalVar("card_deck").AsDouble(-1.0);
     if (!DsListExists(deckList)) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(deckList)}).AsInt(0);
     if (def.id >= 0 && def.id < sz) {
         double val = def.isTransformedOnly ? -1.0 : (def.inDeck ? 1.0 : 0.0);
-        YYTK::CallBuiltin("ds_list_replace", {
+        Gml::CallBuiltin("ds_list_replace", {
             RValue::FromDouble(deckList),
             RValue::FromDouble(static_cast<double>(def.id)),
             RValue::FromDouble(val)
@@ -1563,17 +1559,17 @@ void StripCustomAndPaddingIdsFromList(double listId) {
 
 void StripCustomIdsFromCardsOpened(std::vector<double>* removedOut) {
     if (g_OrigCardFaceCount <= 0) return;
-    double openedList = YYTK::GetGlobalVar("cards_opened").AsDouble(-1.0);
+    double openedList = Gml::GetGlobalVar("cards_opened").AsDouble(-1.0);
     if (!DsListExists(openedList)) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(openedList)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(openedList)}).AsInt(0);
     for (int i = sz - 1; i >= 0; --i) {
-        double val = YYTK::CallBuiltin("ds_list_find_value", {
+        double val = Gml::CallBuiltin("ds_list_find_value", {
             RValue::FromDouble(openedList),
             RValue::FromDouble(static_cast<double>(i))
         }).AsDouble(-1.0);
         if (val >= static_cast<double>(g_OrigCardFaceCount)) {
             if (removedOut) removedOut->push_back(val);
-            YYTK::CallBuiltin("ds_list_delete", {
+            Gml::CallBuiltin("ds_list_delete", {
                 RValue::FromDouble(openedList),
                 RValue::FromDouble(static_cast<double>(i))
             });
@@ -1583,7 +1579,7 @@ void StripCustomIdsFromCardsOpened(std::vector<double>* removedOut) {
 
 void RestoreIdsToCardsOpened(const std::vector<double>& ids) {
     if (ids.empty()) return;
-    double openedList = YYTK::GetGlobalVar("cards_opened").AsDouble(-1.0);
+    double openedList = Gml::GetGlobalVar("cards_opened").AsDouble(-1.0);
     if (!DsListExists(openedList)) return;
     for (double val : ids) {
         DsListEnsureContains(openedList, static_cast<int>(llround(val)));
@@ -1591,7 +1587,7 @@ void RestoreIdsToCardsOpened(const std::vector<double>& ids) {
 }
 
 void EnsureCustomCardsInCardsOpened() {
-    double openedList = YYTK::GetGlobalVar("cards_opened").AsDouble(-1.0);
+    double openedList = Gml::GetGlobalVar("cards_opened").AsDouble(-1.0);
     if (!DsListExists(openedList)) return;
     for (const auto& def : g_CustomCards) {
         if (def.isTransformedOnly) continue;
@@ -1606,24 +1602,24 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
                             const std::vector<std::string>& pathsByCardIdx) {
     if (g_CustomCards.empty() || g_CustomCardMaxId < g_OrigCardFaceCount) return true;
 
-    int curCount = YYTK::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsInt(-1);
+    int curCount = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsInt(-1);
     if (curCount <= 0) {
-        YYTK::Log(CLR_RED, "sprite_get_number(%d) failed (%d)", targetSpr, curCount);
+        Gml::Log(CLR_RED, "sprite_get_number(%d) failed (%d)", targetSpr, curCount);
         return false;
     }
 
     if (curCount > g_CustomCardMaxId) {
-        YYTK::Log(CLR_YELLOW, "Sprite %d already has %d frames (> %d); skipping batch merge.", targetSpr, curCount, g_CustomCardMaxId);
+        Gml::Log(CLR_YELLOW, "Sprite %d already has %d frames (> %d); skipping batch merge.", targetSpr, curCount, g_CustomCardMaxId);
         return true;
     }
 
-    double xoff = YYTK::CallBuiltin("sprite_get_xoffset", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsDouble(0.0);
-    double yoff = YYTK::CallBuiltin("sprite_get_yoffset", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsDouble(0.0);
+    double xoff = Gml::CallBuiltin("sprite_get_xoffset", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsDouble(0.0);
+    double yoff = Gml::CallBuiltin("sprite_get_yoffset", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsDouble(0.0);
 
     // GMS2 sprite_merge requires both sprites to be dynamic (sprite_duplicate creates a dynamic copy).
-    int dupSpr = YYTK::CallBuiltin("sprite_duplicate", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsInt(-1);
+    int dupSpr = Gml::CallBuiltin("sprite_duplicate", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsInt(-1);
     if (dupSpr < 0) {
-        YYTK::Log(CLR_RED, "sprite_duplicate(%d) failed", targetSpr);
+        Gml::Log(CLR_RED, "sprite_duplicate(%d) failed", targetSpr);
         return false;
     }
 
@@ -1632,11 +1628,11 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
         if (blankSpr >= 0) return true;
         std::string blankPath;
         if (!WriteTransparentTempPng(blankW, blankH, blankPath)) {
-            YYTK::Log(CLR_RED, "Failed to create temporary blank %dx%d sprite.", blankW, blankH);
+            Gml::Log(CLR_RED, "Failed to create temporary blank %dx%d sprite.", blankW, blankH);
             return false;
         }
-        blankSpr = YYTK::CallBuiltin("sprite_add", {
-            YYTK::MakeString(blankPath.c_str()),
+        blankSpr = Gml::CallBuiltin("sprite_add", {
+            Gml::MakeString(blankPath.c_str()),
             RValue::FromDouble(1.0),
             RValue::FromBool(false),
             RValue::FromBool(false),
@@ -1645,7 +1641,7 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
         }).AsInt(-1);
         DeleteFileA(blankPath.c_str());
         if (blankSpr < 0) {
-            YYTK::Log(CLR_RED, "Failed to load generated blank %dx%d sprite.", blankW, blankH);
+            Gml::Log(CLR_RED, "Failed to load generated blank %dx%d sprite.", blankW, blankH);
             return false;
         }
         return true;
@@ -1657,10 +1653,10 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
 
         while (curCount < def.id) {
             if (!ensureBlank()) {
-                YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
+                Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
                 return false;
             }
-            YYTK::CallBuiltin("sprite_merge", {
+            Gml::CallBuiltin("sprite_merge", {
                 RValue::FromDouble(static_cast<double>(dupSpr)),
                 RValue::FromDouble(static_cast<double>(blankSpr))
             });
@@ -1671,10 +1667,10 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
         if (assetPath.empty()) {
             // Pad empty card slots (e.g. transformed-only mega monuments) so sprite always covers g_CustomCardMaxId
             if (!ensureBlank()) {
-                YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
+                Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
                 return false;
             }
-            YYTK::CallBuiltin("sprite_merge", {
+            Gml::CallBuiltin("sprite_merge", {
                 RValue::FromDouble(static_cast<double>(dupSpr)),
                 RValue::FromDouble(static_cast<double>(blankSpr))
             });
@@ -1682,8 +1678,8 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
             continue;
         }
 
-        int customSpr = YYTK::CallBuiltin("sprite_add", {
-            YYTK::MakeString(assetPath.c_str()),
+        int customSpr = Gml::CallBuiltin("sprite_add", {
+            Gml::MakeString(assetPath.c_str()),
             RValue::FromDouble(1.0),
             RValue::FromBool(false),
             RValue::FromBool(false),
@@ -1691,47 +1687,47 @@ bool BatchMergeCustomFrames(int targetSpr, int blankW, int blankH,
             RValue::FromDouble(0.0)
         }).AsInt(-1);
         if (customSpr < 0) {
-            YYTK::Log(CLR_RED, "Failed to load sprite: %s", assetPath.c_str());
+            Gml::Log(CLR_RED, "Failed to load sprite: %s", assetPath.c_str());
             if (blankSpr >= 0) {
-                YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(blankSpr))});
+                Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(blankSpr))});
             }
-            YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
+            Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
             return false;
         }
 
-        YYTK::CallBuiltin("sprite_merge", {
+        Gml::CallBuiltin("sprite_merge", {
             RValue::FromDouble(static_cast<double>(dupSpr)),
             RValue::FromDouble(static_cast<double>(customSpr))
         });
-        YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(customSpr))});
+        Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(customSpr))});
         ++curCount;
     }
 
     if (blankSpr >= 0) {
-        YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(blankSpr))});
+        Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(blankSpr))});
     }
 
-    YYTK::CallBuiltin("sprite_assign", {
+    Gml::CallBuiltin("sprite_assign", {
         RValue::FromDouble(static_cast<double>(targetSpr)),
         RValue::FromDouble(static_cast<double>(dupSpr))
     });
-    YYTK::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
-    YYTK::CallBuiltin("sprite_set_offset", {
+    Gml::CallBuiltin("sprite_delete", {RValue::FromDouble(static_cast<double>(dupSpr))});
+    Gml::CallBuiltin("sprite_set_offset", {
         RValue::FromDouble(static_cast<double>(targetSpr)),
         RValue::FromDouble(xoff),
         RValue::FromDouble(yoff)
     });
 
-    int afterCount = YYTK::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsInt(-1);
-    YYTK::Log(CLR_GREEN, "Batched merge onto sprite %d -> frames=%d (target=%d)", targetSpr, afterCount, g_CustomCardMaxId);
+    int afterCount = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(targetSpr))}).AsInt(-1);
+    Gml::Log(CLR_GREEN, "Batched merge onto sprite %d -> frames=%d (target=%d)", targetSpr, afterCount, g_CustomCardMaxId);
     return afterCount > g_CustomCardMaxId;
 }
 
 int LoadStripSprite(const char* fullPath, int frames, double xorig, double yorig) {
     if (!fullPath || !fullPath[0]) return -1;
 
-    int spr = YYTK::CallBuiltin("sprite_add", {
-        YYTK::MakeString(fullPath),
+    int spr = Gml::CallBuiltin("sprite_add", {
+        Gml::MakeString(fullPath),
         RValue::FromDouble(static_cast<double>(frames)),
         RValue::FromBool(false),
         RValue::FromBool(false),
@@ -1739,26 +1735,26 @@ int LoadStripSprite(const char* fullPath, int frames, double xorig, double yorig
         RValue::FromDouble(yorig)
     }).AsInt(-1);
     if (spr < 0) {
-        YYTK::Log(CLR_RED, "Failed to load multi-frame strip: %s", fullPath);
+        Gml::Log(CLR_RED, "Failed to load multi-frame strip: %s", fullPath);
         return -1;
     }
 
-    int actualFrames = YYTK::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(spr))}).AsInt(-1);
+    int actualFrames = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(spr))}).AsInt(-1);
     if (actualFrames != frames) {
-        YYTK::Log(CLR_RED, "Unexpected frame count for %s: got %d, expected %d", fullPath, actualFrames, frames);
+        Gml::Log(CLR_RED, "Unexpected frame count for %s: got %d, expected %d", fullPath, actualFrames, frames);
         return -1;
     }
-    YYTK::Log(CLR_GREEN, "Loaded strip %s -> spr=%d (frames=%d)", fullPath, spr, actualFrames);
+    Gml::Log(CLR_GREEN, "Loaded strip %s -> spr=%d (frames=%d)", fullPath, spr, actualFrames);
     return spr;
 }
 
 void LoadCustomSprites() {
     if (g_AssetsLoaded) return;
-    int origFace = YYTK::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(SPR_S_CARD_FACE))}).AsInt(-1);
+    int origFace = Gml::CallBuiltin("sprite_get_number", {RValue::FromDouble(static_cast<double>(SPR_S_CARD_FACE))}).AsInt(-1);
     if (origFace > 0 && origFace <= g_CustomCardMinId) {
         g_OrigCardFaceCount = origFace;
     }
-    YYTK::Log(CLR_AQUA, "Vanilla s_card_face frame count = %d", origFace);
+    Gml::Log(CLR_AQUA, "Vanilla s_card_face frame count = %d", origFace);
 
     TempFileCleaner tempFiles;
 
@@ -1803,12 +1799,12 @@ void LoadCustomSprites() {
                         ++autoGenCount;
                     }
                 } else {
-                    YYTK::Log(CLR_RED, "Card %s road_normal %dx%d is invalid for auto road_land (expected 150x25).",
+                    Gml::Log(CLR_RED, "Card %s road_normal %dx%d is invalid for auto road_land (expected 150x25).",
                               def.configKey.c_str(), roadW, roadH);
                     allOk = false;
                 }
             } else {
-                YYTK::Log(CLR_RED, "Failed to decode road_normal for card %s: %s",
+                Gml::Log(CLR_RED, "Failed to decode road_normal for card %s: %s",
                           def.configKey.c_str(), def.roadNormalFile.c_str());
                 allOk = false;
             }
@@ -1817,7 +1813,7 @@ void LoadCustomSprites() {
             bool gotHdr = ReadPngDimensions(effLand[i].c_str(), hdrW, hdrH);
             if (gotHdr && def.landFrames <= 0 && hdrW > 25 && (hdrW % 25) == 0 && hdrH == 35) {
                 def.landFrames = hdrW / 25;
-                YYTK::Log(CLR_AQUA, "Card %s land auto-inferred %d animation frame(s) from %dx%d PNG.",
+                Gml::Log(CLR_AQUA, "Card %s land auto-inferred %d animation frame(s) from %dx%d PNG.",
                           def.configKey.c_str(), def.landFrames, hdrW, hdrH);
             }
             if (def.landFrames > 1) {
@@ -1870,18 +1866,18 @@ void LoadCustomSprites() {
                         effBuild[i].clear();
                         effGlow[i].clear();
                     } else {
-                        YYTK::Log(CLR_RED, "Card %s animated land %dx%d could not extract 25px frame 0.",
+                        Gml::Log(CLR_RED, "Card %s animated land %dx%d could not extract 25px frame 0.",
                                   def.configKey.c_str(), landW, landH);
                         allOk = false;
                     }
                 } else {
-                    YYTK::Log(CLR_RED, "Failed to decode animated land sprite (%s): %s",
+                    Gml::Log(CLR_RED, "Failed to decode animated land sprite (%s): %s",
                               def.configKey.c_str(), effLand[i].c_str());
                     allOk = false;
                 }
             } else if (effBuild[i].empty() || effGlow[i].empty()) {
                 if (!DecodePngToRgba(effLand[i].c_str(), landW, landH, landRgba)) {
-                    YYTK::Log(CLR_RED, "Failed to decode land sprite for auto build/glow (%s): %s",
+                    Gml::Log(CLR_RED, "Failed to decode land sprite for auto build/glow (%s): %s",
                               def.configKey.c_str(), effLand[i].c_str());
                     allOk = false;
                 }
@@ -1919,7 +1915,7 @@ void LoadCustomSprites() {
                 if (DecodePngToRgba(def.roadNormalFile.c_str(), roadW, roadH, roadRgba)) {
                     roadDecoded = true;
                 } else {
-                    YYTK::Log(CLR_RED, "Failed to decode road_normal for auto build/glow (%s): %s",
+                    Gml::Log(CLR_RED, "Failed to decode road_normal for auto build/glow (%s): %s",
                               def.configKey.c_str(), def.roadNormalFile.c_str());
                     allOk = false;
                 }
@@ -1978,7 +1974,7 @@ void LoadCustomSprites() {
                     }
                 }
             } else {
-                YYTK::Log(CLR_RED, "Failed to decode mega_normal for auto build/glow (%s): %s",
+                Gml::Log(CLR_RED, "Failed to decode mega_normal for auto build/glow (%s): %s",
                           def.configKey.c_str(), def.megaNormalFile.c_str());
                 allOk = false;
             }
@@ -1986,7 +1982,7 @@ void LoadCustomSprites() {
     }
 
     if (autoGenCount > 0) {
-        YYTK::Log(CLR_AQUA, "Auto-generated %d derived card sprite(s) (*_build / *_glow / road_land).", autoGenCount);
+        Gml::Log(CLR_AQUA, "Auto-generated %d derived card sprite(s) (*_build / *_glow / road_land).", autoGenCount);
     }
 
     if (!BatchMergeCustomFrames(SPR_S_CARD_FACE,   29, 29, effFace))  allOk = false;
@@ -1999,7 +1995,7 @@ void LoadCustomSprites() {
         if (!effLandAnimNormal[i].empty() && def.landFrames > 1) {
             def.landAnimNormalSpr = LoadStripSprite(effLandAnimNormal[i].c_str(), def.landFrames, 0.0, 10.0);
             if (def.landAnimNormalSpr >= 0) {
-                YYTK::CallBuiltin("sprite_set_speed", {
+                Gml::CallBuiltin("sprite_set_speed", {
                     RValue::FromDouble(static_cast<double>(def.landAnimNormalSpr)),
                     RValue::FromDouble(def.landFps),
                     RValue::FromDouble(0.0)
@@ -2051,9 +2047,9 @@ void LoadCustomSprites() {
 
     auto loadUiPng = [](const char* fileName) -> int {
         char p[MAX_PATH];
-        snprintf(p, sizeof(p), "%s\\Assets\\CustomCard\\ui\\%s", YYTK::g_ExeDir, fileName);
-        int spr = YYTK::CallBuiltin("sprite_add", {
-            YYTK::MakeString(p),
+        snprintf(p, sizeof(p), "%sui\\%s", Gml::g_AssetDir.c_str(), fileName);
+        int spr = Gml::CallBuiltin("sprite_add", {
+            Gml::MakeString(p),
             RValue::FromDouble(1.0),
             RValue::FromBool(false),
             RValue::FromBool(false),
@@ -2061,9 +2057,9 @@ void LoadCustomSprites() {
             RValue::FromDouble(0.0)
         }).AsInt(-1);
         if (spr >= 0) {
-            YYTK::Log(CLR_GREEN, "Loaded ui\\%s -> spr=%d", fileName, spr);
+            Gml::Log(CLR_GREEN, "Loaded ui\\%s -> spr=%d", fileName, spr);
         } else {
-            YYTK::Log(CLR_YELLOW, "ui\\%s not found; using monochrome procedural fallback.", fileName);
+            Gml::Log(CLR_YELLOW, "ui\\%s not found; using monochrome procedural fallback.", fileName);
         }
         return spr;
     };
@@ -2074,9 +2070,9 @@ void LoadCustomSprites() {
     g_ExtenderBotSpr   = loadUiPng("extender_bot.png");
     {
         char p[MAX_PATH];
-        snprintf(p, sizeof(p), "%s\\Assets\\CustomCard\\ui\\packs_back_frame.png", YYTK::g_ExeDir);
-        int spr = YYTK::CallBuiltin("sprite_add", {
-            YYTK::MakeString(p),
+        snprintf(p, sizeof(p), "%sui\\packs_back_frame.png", Gml::g_AssetDir.c_str());
+        int spr = Gml::CallBuiltin("sprite_add", {
+            Gml::MakeString(p),
             RValue::FromDouble(1.0),
             RValue::FromBool(false),
             RValue::FromBool(false),
@@ -2085,15 +2081,15 @@ void LoadCustomSprites() {
         }).AsInt(-1);
         g_PacksBackFrameSpr = spr;
         if (spr >= 0) {
-            YYTK::Log(CLR_GREEN, "Loaded optional ui\\packs_back_frame.png -> spr=%d", spr);
+            Gml::Log(CLR_GREEN, "Loaded optional ui\\packs_back_frame.png -> spr=%d", spr);
         }
     }
 
     if (g_BlankLandSpr < 0) {
         std::string blankPath;
         if (WriteTransparentTempPng(25, 35, blankPath)) {
-            g_BlankLandSpr = YYTK::CallBuiltin("sprite_add", {
-                YYTK::MakeString(blankPath.c_str()),
+            g_BlankLandSpr = Gml::CallBuiltin("sprite_add", {
+                Gml::MakeString(blankPath.c_str()),
                 RValue::FromDouble(1.0),
                 RValue::FromBool(false),
                 RValue::FromBool(false),
@@ -2101,7 +2097,7 @@ void LoadCustomSprites() {
                 RValue::FromDouble(10.0)
             }).AsInt(-1);
             DeleteFileA(blankPath.c_str());
-            YYTK::Log(g_BlankLandSpr >= 0 ? CLR_GREEN : CLR_RED,
+            Gml::Log(g_BlankLandSpr >= 0 ? CLR_GREEN : CLR_RED,
                       "Created transparent 25x35 blank land sprite -> spr=%d", g_BlankLandSpr);
         }
     }

@@ -21,17 +21,17 @@ bool g_LoggedIniLookup  = false;
 
 double GetPediaListId(int tabIndex) {
     if (tabIndex < 0) return -1.0;
-    RValue pl = YYTK::GetGlobalVar("pedia_lists");
+    RValue pl = Gml::GetGlobalVar("pedia_lists");
     if ((pl.Kind & 0x0FFFFFF) != VALUE_ARRAY) return -1.0;
-    int len = YYTK::CallBuiltin("array_length", {pl}).AsInt(0);
+    int len = Gml::CallBuiltin("array_length", {pl}).AsInt(0);
     if (tabIndex >= len) return -1.0;
-    double listId = YYTK::CallBuiltin("array_get", {pl, RValue::FromDouble(static_cast<double>(tabIndex))}).AsDouble(-1.0);
+    double listId = Gml::CallBuiltin("array_get", {pl, RValue::FromDouble(static_cast<double>(tabIndex))}).AsDouble(-1.0);
     return DsListExists(listId) ? listId : -1.0;
 }
 
 bool DsMapExists(double mapId) {
     if (mapId < 0.0) return false;
-    return YYTK::CallBuiltin("ds_exists", {
+    return Gml::CallBuiltin("ds_exists", {
         RValue::FromDouble(mapId),
         RValue::FromDouble(static_cast<double>(DS_TYPE_MAP))
     }).AsDouble(0.0) > 0.5;
@@ -39,11 +39,11 @@ bool DsMapExists(double mapId) {
 
 int ReadStatListCount(const char* listGlobalName, int entryId) {
     if (entryId < 0) return 0;
-    double listId = YYTK::GetGlobalVar(listGlobalName).AsDouble(-1.0);
+    double listId = Gml::GetGlobalVar(listGlobalName).AsDouble(-1.0);
     if (!DsListExists(listId)) return 0;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
     if (entryId >= sz) return 0;
-    return YYTK::CallBuiltin("ds_list_find_value", {
+    return Gml::CallBuiltin("ds_list_find_value", {
         RValue::FromDouble(listId),
         RValue::FromDouble(static_cast<double>(entryId))
     }).AsInt(0);
@@ -52,9 +52,9 @@ int ReadStatListCount(const char* listGlobalName, int entryId) {
 std::vector<int> FindSectionMarkerIndices(double listId) {
     std::vector<int> markers;
     if (!DsListExists(listId)) return markers;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
     for (int i = 0; i < sz; ++i) {
-        double v = YYTK::CallBuiltin("ds_list_find_value", {
+        double v = Gml::CallBuiltin("ds_list_find_value", {
             RValue::FromDouble(listId),
             RValue::FromDouble(static_cast<double>(i))
         }).AsDouble(0.0);
@@ -72,13 +72,13 @@ void InsertIntoEncycloSection(double listId, int sectionIdx, int entryId) {
     std::vector<int> markers = FindSectionMarkerIndices(listId);
     if (sectionIdx >= 0 && sectionIdx + 1 < static_cast<int>(markers.size())) {
         int insertAt = markers[static_cast<size_t>(sectionIdx + 1)];
-        YYTK::CallBuiltin("ds_list_insert", {
+        Gml::CallBuiltin("ds_list_insert", {
             RValue::FromDouble(listId),
             RValue::FromDouble(static_cast<double>(insertAt)),
             RValue::FromDouble(static_cast<double>(entryId))
         });
     } else {
-        YYTK::CallBuiltin("ds_list_add", {
+        Gml::CallBuiltin("ds_list_add", {
             RValue::FromDouble(listId),
             RValue::FromDouble(static_cast<double>(entryId))
         });
@@ -98,14 +98,14 @@ int CardEncycloSectionIndex(int cardType) {
 
 void LogEncycloListSample(const char* label, double listId) {
     if (!DsListExists(listId)) {
-        YYTK::Log(CLR_YELLOW, "[Encyclo] %s: invalid list (%.0f)", label, listId);
+        Gml::Log(CLR_YELLOW, "[Encyclo] %s: invalid list (%.0f)", label, listId);
         return;
     }
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(listId)}).AsInt(0);
     std::vector<int> markers = FindSectionMarkerIndices(listId);
     std::string markerStr;
     for (size_t i = 0; i < markers.size(); ++i) {
-        double mv = YYTK::CallBuiltin("ds_list_find_value", {
+        double mv = Gml::CallBuiltin("ds_list_find_value", {
             RValue::FromDouble(listId),
             RValue::FromDouble(static_cast<double>(markers[i]))
         }).AsDouble(0.0);
@@ -114,7 +114,7 @@ void LogEncycloListSample(const char* label, double listId) {
         if (i > 0) markerStr += ", ";
         markerStr += mb;
     }
-    YYTK::Log(CLR_AQUA, "[Encyclo] %s: id=%.0f size=%d markers=[%s]", label, listId, sz, markerStr.c_str());
+    Gml::Log(CLR_AQUA, "[Encyclo] %s: id=%.0f size=%d markers=[%s]", label, listId, sz, markerStr.c_str());
 }
 
 bool ExtractLastInt(const std::string& s, int& outVal) {
@@ -345,8 +345,8 @@ void SyncEncyclopediaLists() {
     SyncCustomEnemiesInTypeLists();
     SyncCustomDialoguesOpenList();
 
-    double type0List = YYTK::GetGlobalVar("encyclo_type0").AsDouble(-1.0);
-    double type1List = YYTK::GetGlobalVar("encyclo_type1").AsDouble(-1.0);
+    double type0List = Gml::GetGlobalVar("encyclo_type0").AsDouble(-1.0);
+    double type1List = Gml::GetGlobalVar("encyclo_type1").AsDouble(-1.0);
     double pedia0    = GetPediaListId(0);
     double pedia1    = GetPediaListId(1);
 
@@ -354,41 +354,41 @@ void SyncEncyclopediaLists() {
         g_LoggedEncycloStructure = true;
         LogEncycloListSample("encyclo_type0", type0List);
         LogEncycloListSample("encyclo_type1", type1List);
-        double seenMap = YYTK::GetGlobalVar("pedia_seen").AsDouble(-1.0);
+        double seenMap = Gml::GetGlobalVar("pedia_seen").AsDouble(-1.0);
         int seenSz = DsMapExists(seenMap)
-            ? YYTK::CallBuiltin("ds_map_size", {RValue::FromDouble(seenMap)}).AsInt(-1)
+            ? Gml::CallBuiltin("ds_map_size", {RValue::FromDouble(seenMap)}).AsInt(-1)
             : -1;
-        YYTK::Log(CLR_AQUA, "[Encyclo] pedia_lists[0] size=%d, pedia_lists[1] size=%d, pedia_seen size=%d",
-                  DsListExists(pedia0) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia0)}).AsInt(-1) : -1,
-                  DsListExists(pedia1) ? YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia1)}).AsInt(-1) : -1,
+        Gml::Log(CLR_AQUA, "[Encyclo] pedia_lists[0] size=%d, pedia_lists[1] size=%d, pedia_seen size=%d",
+                  DsListExists(pedia0) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia0)}).AsInt(-1) : -1,
+                  DsListExists(pedia1) ? Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia1)}).AsInt(-1) : -1,
                   seenSz);
     }
 
     if (pedia0 >= 0.0 && !g_CustomCards.empty()) {
-        int sz0 = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia0)}).AsInt(0);
+        int sz0 = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia0)}).AsInt(0);
         if (g_OrigPediaList0Size < 0 && sz0 > 0) {
             g_OrigPediaList0Size = sz0;
-            YYTK::Log(CLR_AQUA, "[Encyclo] Recorded vanilla pedia_lists[0] size = %d", sz0);
+            Gml::Log(CLR_AQUA, "[Encyclo] Recorded vanilla pedia_lists[0] size = %d", sz0);
         }
         while (sz0 <= g_CustomCardMaxId) {
-            YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(pedia0), RValue::FromDouble(0.0)});
+            Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(pedia0), RValue::FromDouble(0.0)});
             ++sz0;
         }
     }
 
     if (pedia1 >= 0.0 && !g_CustomEnemies.empty()) {
-        int sz1 = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia1)}).AsInt(0);
+        int sz1 = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia1)}).AsInt(0);
         if (g_OrigPediaList1Size < 0 && sz1 > 0) {
             g_OrigPediaList1Size = sz1;
-            YYTK::Log(CLR_AQUA, "[Encyclo] Recorded vanilla pedia_lists[1] size = %d", sz1);
+            Gml::Log(CLR_AQUA, "[Encyclo] Recorded vanilla pedia_lists[1] size = %d", sz1);
         }
         while (sz1 <= g_CustomEnemyMaxId) {
-            YYTK::CallBuiltin("ds_list_add", {RValue::FromDouble(pedia1), RValue::FromDouble(0.0)});
+            Gml::CallBuiltin("ds_list_add", {RValue::FromDouble(pedia1), RValue::FromDouble(0.0)});
             ++sz1;
         }
     }
 
-    double seenMap = YYTK::GetGlobalVar("pedia_seen").AsDouble(-1.0);
+    double seenMap = Gml::GetGlobalVar("pedia_seen").AsDouble(-1.0);
     bool hasSeenMap = DsMapExists(seenMap);
 
     for (const auto& def : g_CustomCards) {
@@ -397,7 +397,7 @@ void SyncEncyclopediaLists() {
         int maxLore = static_cast<int>(def.lore.size());
         int unlockedTexts = std::max(0, std::min(def.unlockedLoreCount, maxLore));
         if (pedia0 >= 0.0) {
-            YYTK::CallBuiltin("ds_list_replace", {
+            Gml::CallBuiltin("ds_list_replace", {
                 RValue::FromDouble(pedia0),
                 RValue::FromDouble(static_cast<double>(def.id)),
                 RValue::FromDouble(static_cast<double>(unlockedTexts))
@@ -405,8 +405,8 @@ void SyncEncyclopediaLists() {
         }
         if (hasSeenMap) {
             RValue seenKey = MakePediaSeenKey(0, def.id);
-            if (YYTK::CallBuiltin("ds_map_exists", {RValue::FromDouble(seenMap), seenKey}).AsDouble(0.0) < 0.5) {
-                YYTK::CallBuiltin("ds_map_set", {RValue::FromDouble(seenMap), seenKey, RValue::FromBool(true)});
+            if (Gml::CallBuiltin("ds_map_exists", {RValue::FromDouble(seenMap), seenKey}).AsDouble(0.0) < 0.5) {
+                Gml::CallBuiltin("ds_map_set", {RValue::FromDouble(seenMap), seenKey, RValue::FromBool(true)});
             }
         }
     }
@@ -417,7 +417,7 @@ void SyncEncyclopediaLists() {
         int maxLore = static_cast<int>(def.lore.size());
         int unlockedTexts = std::max(0, std::min(def.unlockedLoreCount, maxLore));
         if (pedia1 >= 0.0) {
-            YYTK::CallBuiltin("ds_list_replace", {
+            Gml::CallBuiltin("ds_list_replace", {
                 RValue::FromDouble(pedia1),
                 RValue::FromDouble(static_cast<double>(def.id)),
                 RValue::FromDouble(static_cast<double>(unlockedTexts))
@@ -425,8 +425,8 @@ void SyncEncyclopediaLists() {
         }
         if (hasSeenMap) {
             RValue seenKey = MakePediaSeenKey(1, def.id);
-            if (YYTK::CallBuiltin("ds_map_exists", {RValue::FromDouble(seenMap), seenKey}).AsDouble(0.0) < 0.5) {
-                YYTK::CallBuiltin("ds_map_set", {RValue::FromDouble(seenMap), seenKey, RValue::FromBool(true)});
+            if (Gml::CallBuiltin("ds_map_exists", {RValue::FromDouble(seenMap), seenKey}).AsDouble(0.0) < 0.5) {
+                Gml::CallBuiltin("ds_map_set", {RValue::FromDouble(seenMap), seenKey, RValue::FromBool(true)});
             }
         }
     }
@@ -440,16 +440,16 @@ void StripCustomEncyclopediaSaveData(EncycloSaveBackup& backup) {
 
     double pedia0 = GetPediaListId(0);
     if (pedia0 >= 0.0 && g_OrigPediaList0Size > 0) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia0)}).AsInt(0);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia0)}).AsInt(0);
         for (int i = g_OrigPediaList0Size; i < sz; ++i) {
-            double val = YYTK::CallBuiltin("ds_list_find_value", {
+            double val = Gml::CallBuiltin("ds_list_find_value", {
                 RValue::FromDouble(pedia0),
                 RValue::FromDouble(static_cast<double>(i))
             }).AsDouble(0.0);
             backup.trimmedPedia0Values.push_back(val);
         }
         for (int i = sz - 1; i >= g_OrigPediaList0Size; --i) {
-            YYTK::CallBuiltin("ds_list_delete", {
+            Gml::CallBuiltin("ds_list_delete", {
                 RValue::FromDouble(pedia0),
                 RValue::FromDouble(static_cast<double>(i))
             });
@@ -458,27 +458,27 @@ void StripCustomEncyclopediaSaveData(EncycloSaveBackup& backup) {
 
     double pedia1 = GetPediaListId(1);
     if (pedia1 >= 0.0 && g_OrigPediaList1Size > 0) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia1)}).AsInt(0);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pedia1)}).AsInt(0);
         for (int i = g_OrigPediaList1Size; i < sz; ++i) {
-            double val = YYTK::CallBuiltin("ds_list_find_value", {
+            double val = Gml::CallBuiltin("ds_list_find_value", {
                 RValue::FromDouble(pedia1),
                 RValue::FromDouble(static_cast<double>(i))
             }).AsDouble(0.0);
             backup.trimmedPedia1Values.push_back(val);
         }
         for (int i = sz - 1; i >= g_OrigPediaList1Size; --i) {
-            YYTK::CallBuiltin("ds_list_delete", {
+            Gml::CallBuiltin("ds_list_delete", {
                 RValue::FromDouble(pedia1),
                 RValue::FromDouble(static_cast<double>(i))
             });
         }
     }
 
-    double seenMap = YYTK::GetGlobalVar("pedia_seen").AsDouble(-1.0);
+    double seenMap = Gml::GetGlobalVar("pedia_seen").AsDouble(-1.0);
     if (DsMapExists(seenMap)) {
-        int mapSz = YYTK::CallBuiltin("ds_map_size", {RValue::FromDouble(seenMap)}).AsInt(0);
+        int mapSz = Gml::CallBuiltin("ds_map_size", {RValue::FromDouble(seenMap)}).AsInt(0);
         if (mapSz > 0) {
-            RValue key = YYTK::CallBuiltin("ds_map_find_first", {RValue::FromDouble(seenMap)});
+            RValue key = Gml::CallBuiltin("ds_map_find_first", {RValue::FromDouble(seenMap)});
             for (int guard = 0; guard < mapSz + 16; ++guard) {
                 int kind = key.Kind & 0x0FFFFFF;
                 if (kind == VALUE_UNDEFINED || kind == VALUE_UNSET) break;
@@ -487,7 +487,7 @@ void StripCustomEncyclopediaSaveData(EncycloSaveBackup& backup) {
                     const char* cs = key.AsCStr();
                     std::string ks = cs ? cs : "";
                     if (IsCustomPediaSeenStrKey(ks)) {
-                        double val = YYTK::CallBuiltin("ds_map_find_value", {
+                        double val = Gml::CallBuiltin("ds_map_find_value", {
                             RValue::FromDouble(seenMap),
                             key
                         }).AsDouble(1.0);
@@ -507,7 +507,7 @@ void StripCustomEncyclopediaSaveData(EncycloSaveBackup& backup) {
                         isInteger = (fabs(key.Real - static_cast<double>(encoded)) < 0.001);
                     }
                     if (isInteger && IsCustomPediaSeenEncodedKey(encoded)) {
-                        double val = YYTK::CallBuiltin("ds_map_find_value", {
+                        double val = Gml::CallBuiltin("ds_map_find_value", {
                             RValue::FromDouble(seenMap),
                             key
                         }).AsDouble(1.0);
@@ -521,17 +521,17 @@ void StripCustomEncyclopediaSaveData(EncycloSaveBackup& backup) {
                     }
                 }
 
-                key = YYTK::CallBuiltin("ds_map_find_next", {RValue::FromDouble(seenMap), key});
+                key = Gml::CallBuiltin("ds_map_find_next", {RValue::FromDouble(seenMap), key});
             }
 
             for (const auto& kv : backup.strippedSeenStrKeys) {
-                YYTK::CallBuiltin("ds_map_delete", {
+                Gml::CallBuiltin("ds_map_delete", {
                     RValue::FromDouble(seenMap),
-                    YYTK::MakeString(kv.first.c_str())
+                    Gml::MakeString(kv.first.c_str())
                 });
             }
             for (const auto& entry : backup.strippedSeenNumKeys) {
-                YYTK::CallBuiltin("ds_map_delete", {
+                Gml::CallBuiltin("ds_map_delete", {
                     RValue::FromDouble(seenMap),
                     ReconstructStrippedSeenNumKey(entry)
                 });
@@ -546,7 +546,7 @@ void RestoreCustomEncyclopediaSaveData(const EncycloSaveBackup& backup) {
     double pedia0 = GetPediaListId(0);
     if (pedia0 >= 0.0) {
         for (double val : backup.trimmedPedia0Values) {
-            YYTK::CallBuiltin("ds_list_add", {
+            Gml::CallBuiltin("ds_list_add", {
                 RValue::FromDouble(pedia0),
                 RValue::FromDouble(val)
             });
@@ -556,24 +556,24 @@ void RestoreCustomEncyclopediaSaveData(const EncycloSaveBackup& backup) {
     double pedia1 = GetPediaListId(1);
     if (pedia1 >= 0.0) {
         for (double val : backup.trimmedPedia1Values) {
-            YYTK::CallBuiltin("ds_list_add", {
+            Gml::CallBuiltin("ds_list_add", {
                 RValue::FromDouble(pedia1),
                 RValue::FromDouble(val)
             });
         }
     }
 
-    double seenMap = YYTK::GetGlobalVar("pedia_seen").AsDouble(-1.0);
+    double seenMap = Gml::GetGlobalVar("pedia_seen").AsDouble(-1.0);
     if (DsMapExists(seenMap)) {
         for (const auto& kv : backup.strippedSeenStrKeys) {
-            YYTK::CallBuiltin("ds_map_set", {
+            Gml::CallBuiltin("ds_map_set", {
                 RValue::FromDouble(seenMap),
-                YYTK::MakeString(kv.first.c_str()),
+                Gml::MakeString(kv.first.c_str()),
                 RValue::FromDouble(kv.second)
             });
         }
         for (const auto& entry : backup.strippedSeenNumKeys) {
-            YYTK::CallBuiltin("ds_map_set", {
+            Gml::CallBuiltin("ds_map_set", {
                 RValue::FromDouble(seenMap),
                 ReconstructStrippedSeenNumKey(entry),
                 RValue::FromDouble(entry.val)
@@ -594,7 +594,7 @@ RValue* __cdecl HookFileIniKeyExists(CInstance* self, CInstance* other, RValue* 
             MatchCustomDialogueIniKey(sec, key, found, val)) {
             if (!g_LoggedIniLookup) {
                 g_LoggedIniLookup = true;
-                YYTK::Log(CLR_AQUA, "[Encyclo] First custom file_ini_key_exists([%s] %s) -> %d",
+                Gml::Log(CLR_AQUA, "[Encyclo] First custom file_ini_key_exists([%s] %s) -> %d",
                           sec ? sec : "", key ? key : "", found ? 1 : 0);
             }
             if (result) *result = RValue::FromDouble(found ? 1.0 : 0.0);
@@ -612,7 +612,7 @@ RValue* __cdecl HookFileIniReadString(CInstance* self, CInstance* other, RValue*
         std::string val;
         if ((MatchCustomEncycloIniKey(sec, key, found, val) ||
              MatchCustomDialogueIniKey(sec, key, found, val)) && found) {
-            if (result) *result = YYTK::MakeString(val.c_str());
+            if (result) *result = Gml::MakeString(val.c_str());
             return result;
         }
     }
@@ -620,8 +620,8 @@ RValue* __cdecl HookFileIniReadString(CInstance* self, CInstance* other, RValue*
 }
 
 RValue* __cdecl HookIsEntryUnlocked(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
-    int type = self ? YYTK::GetInstVar(self, "type").AsInt(-1) : -1;
-    int num  = self ? YYTK::GetInstVar(self, "number").AsInt(-1) : -1;
+    int type = self ? Gml::GetInstVar(self, "type").AsInt(-1) : -1;
+    int num  = self ? Gml::GetInstVar(self, "number").AsInt(-1) : -1;
     if (argc >= 2 && args && args[0] && args[1]) {
         int a0k = args[0]->Kind & 0x0FFFFFF;
         int a1k = args[1]->Kind & 0x0FFFFFF;
@@ -637,16 +637,16 @@ RValue* __cdecl HookIsEntryUnlocked(CInstance* self, CInstance* other, RValue* r
         if (const CustomCardDef* def = FindCustomCard(num)) {
             if (!g_LoggedUnlockArgs) {
                 g_LoggedUnlockArgs = true;
-                YYTK::Log(CLR_AQUA, "[Encyclo] First custom ___is_entry_unlocked: argc=%d type=%d num=%d",
+                Gml::Log(CLR_AQUA, "[Encyclo] First custom ___is_entry_unlocked: argc=%d type=%d num=%d",
                           argc, type, num);
             }
             EnsureStatBuildCardListCoversCustomCards();
             int built = ReadStatListCount("stat_build_card_list", def->id);
             bool unlocked = def->encycloUnlocked || (built > 0);
             if (self) {
-                YYTK::SetInstVar(self, "name",    YYTK::MakeString(unlocked ? def->name.c_str() : "???"));
-                YYTK::SetInstVar(self, "howmany", RValue::FromDouble(static_cast<double>(built)));
-                YYTK::SetInstVar(self, "notopen", RValue::FromDouble(unlocked ? 0.0 : 1.0));
+                Gml::SetInstVar(self, "name",    Gml::MakeString(unlocked ? def->name.c_str() : "???"));
+                Gml::SetInstVar(self, "howmany", RValue::FromDouble(static_cast<double>(built)));
+                Gml::SetInstVar(self, "notopen", RValue::FromDouble(unlocked ? 0.0 : 1.0));
             }
             if (result) *result = RValue::FromDouble(unlocked ? 1.0 : 0.0);
             return result;
@@ -655,16 +655,16 @@ RValue* __cdecl HookIsEntryUnlocked(CInstance* self, CInstance* other, RValue* r
         if (const CustomEnemyDef* def = FindCustomEnemy(num)) {
             if (!g_LoggedUnlockArgs) {
                 g_LoggedUnlockArgs = true;
-                YYTK::Log(CLR_AQUA, "[Encyclo] First custom ___is_entry_unlocked: argc=%d type=%d num=%d",
+                Gml::Log(CLR_AQUA, "[Encyclo] First custom ___is_entry_unlocked: argc=%d type=%d num=%d",
                           argc, type, num);
             }
             EnsureEnemyStatListsCoverCustomEnemies();
             int kills = std::max(ReadStatListCount("stat_kill_list", def->id), def->killCount);
             bool unlocked = def->encycloUnlocked || (kills > 0) || (def->encycloUnlockOnEncounter && def->encounteredEver);
             if (self) {
-                YYTK::SetInstVar(self, "name",    YYTK::MakeString(unlocked ? def->name.c_str() : "???"));
-                YYTK::SetInstVar(self, "howmany", RValue::FromDouble(static_cast<double>(kills)));
-                YYTK::SetInstVar(self, "notopen", RValue::FromDouble(unlocked ? 0.0 : 1.0));
+                Gml::SetInstVar(self, "name",    Gml::MakeString(unlocked ? def->name.c_str() : "???"));
+                Gml::SetInstVar(self, "howmany", RValue::FromDouble(static_cast<double>(kills)));
+                Gml::SetInstVar(self, "notopen", RValue::FromDouble(unlocked ? 0.0 : 1.0));
             }
             if (result) *result = RValue::FromDouble(unlocked ? 1.0 : 0.0);
             return result;
@@ -676,47 +676,47 @@ RValue* __cdecl HookIsEntryUnlocked(CInstance* self, CInstance* other, RValue* r
 
 void PostPatchEncycloButtonOther10(CInstance* self) {
     if (!self) return;
-    int type = YYTK::GetInstVar(self, "type").AsInt(-1);
-    int num  = YYTK::GetInstVar(self, "number").AsInt(-1);
+    int type = Gml::GetInstVar(self, "type").AsInt(-1);
+    int num  = Gml::GetInstVar(self, "number").AsInt(-1);
 
     if (type == 0) {
         if (const CustomCardDef* def = FindCustomCard(num)) {
-            int notOpen = YYTK::GetInstVar(self, "notopen").AsInt(0);
+            int notOpen = Gml::GetInstVar(self, "notopen").AsInt(0);
             if (notOpen == 0) {
-                YYTK::SetInstVar(self, "name", YYTK::MakeString(def->name.c_str()));
+                Gml::SetInstVar(self, "name", Gml::MakeString(def->name.c_str()));
             }
             double unlocked = static_cast<double>(std::max(0, std::min(def->unlockedLoreCount, static_cast<int>(def->lore.size()))));
-            YYTK::SetInstVar(self, "max_texts", RValue::FromDouble(static_cast<double>(def->lore.size())));
-            YYTK::SetInstVar(self, "num_texts", RValue::FromDouble(notOpen == 0 ? unlocked : 0.0));
-            YYTK::SetInstVar(self, "is_new",    RValue::FromDouble(0.0));
-            YYTK::SetInstVar(self, "star_show", RValue::FromDouble(0.0));
+            Gml::SetInstVar(self, "max_texts", RValue::FromDouble(static_cast<double>(def->lore.size())));
+            Gml::SetInstVar(self, "num_texts", RValue::FromDouble(notOpen == 0 ? unlocked : 0.0));
+            Gml::SetInstVar(self, "is_new",    RValue::FromDouble(0.0));
+            Gml::SetInstVar(self, "star_show", RValue::FromDouble(0.0));
             return;
         }
     } else if (type == 1) {
         if (const CustomEnemyDef* def = FindCustomEnemy(num)) {
-            int notOpen = YYTK::GetInstVar(self, "notopen").AsInt(0);
+            int notOpen = Gml::GetInstVar(self, "notopen").AsInt(0);
             if (notOpen == 0) {
-                YYTK::SetInstVar(self, "name", YYTK::MakeString(def->name.c_str()));
+                Gml::SetInstVar(self, "name", Gml::MakeString(def->name.c_str()));
             }
             double unlocked = static_cast<double>(std::max(0, std::min(def->unlockedLoreCount, static_cast<int>(def->lore.size()))));
-            YYTK::SetInstVar(self, "max_texts", RValue::FromDouble(static_cast<double>(def->lore.size())));
-            YYTK::SetInstVar(self, "num_texts", RValue::FromDouble(notOpen == 0 ? unlocked : 0.0));
-            YYTK::SetInstVar(self, "is_new",    RValue::FromDouble(0.0));
-            YYTK::SetInstVar(self, "star_show", RValue::FromDouble(0.0));
+            Gml::SetInstVar(self, "max_texts", RValue::FromDouble(static_cast<double>(def->lore.size())));
+            Gml::SetInstVar(self, "num_texts", RValue::FromDouble(notOpen == 0 ? unlocked : 0.0));
+            Gml::SetInstVar(self, "is_new",    RValue::FromDouble(0.0));
+            Gml::SetInstVar(self, "star_show", RValue::FromDouble(0.0));
             return;
         }
     }
 
     // Vanilla buttons only initialize num_texts in Step_0; if spawned mid-frame, Draw_0 can run first and throw.
-    RValue nt = YYTK::GetInstVar(self, "num_texts");
+    RValue nt = Gml::GetInstVar(self, "num_texts");
     int ntKind = nt.Kind & 0x0FFFFFF;
     if (ntKind != VALUE_REAL && ntKind != VALUE_INT32 && ntKind != VALUE_INT64) {
         double val = 0.0;
         double pList = GetPediaListId(type);
         if (pList >= 0.0 && num >= 0) {
-            int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pList)}).AsInt(0);
+            int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pList)}).AsInt(0);
             if (num < sz) {
-                RValue lv = YYTK::CallBuiltin("ds_list_find_value", {
+                RValue lv = Gml::CallBuiltin("ds_list_find_value", {
                     RValue::FromDouble(pList),
                     RValue::FromDouble(static_cast<double>(num))
                 });
@@ -726,27 +726,27 @@ void PostPatchEncycloButtonOther10(CInstance* self) {
                 }
             }
         }
-        YYTK::SetInstVar(self, "num_texts", RValue::FromDouble(val));
+        Gml::SetInstVar(self, "num_texts", RValue::FromDouble(val));
     }
 }
 
 void PostPatchEncycloRazdelOpenOther10(CInstance* /*self*/) {
-    int encCnt = YYTK::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO))}).AsInt(0);
+    int encCnt = Gml::CallBuiltin("instance_number", {RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO))}).AsInt(0);
     if (encCnt <= 0) return;
-    double encId = YYTK::CallBuiltin("instance_find", {
+    double encId = Gml::CallBuiltin("instance_find", {
         RValue::FromDouble(static_cast<double>(OBJ_O_CAMP_ENCYCLO)),
         RValue::FromDouble(0.0)
     }).AsDouble(-1.0);
     if (encId <= 0.0) return;
 
-    int type = YYTK::GetInstVar(encId, "type").AsInt(-1);
-    int sel  = YYTK::GetInstVar(encId, "select").AsInt(-1);
+    int type = Gml::GetInstVar(encId, "type").AsInt(-1);
+    int sel  = Gml::GetInstVar(encId, "select").AsInt(-1);
     double pList = GetPediaListId(type);
     if (pList < 0.0 || sel < 0) return;
-    int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(pList)}).AsInt(0);
+    int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(pList)}).AsInt(0);
     if (sel >= sz) return;
 
-    int newCount = YYTK::CallBuiltin("ds_list_find_value", {
+    int newCount = Gml::CallBuiltin("ds_list_find_value", {
         RValue::FromDouble(pList),
         RValue::FromDouble(static_cast<double>(sel))
     }).AsInt(0);
@@ -758,7 +758,7 @@ void PostPatchEncycloRazdelOpenOther10(CInstance* /*self*/) {
             if (clamped != def->unlockedLoreCount) {
                 def->unlockedLoreCount = clamped;
                 if (!g_AutoTestBlockDiskWrites) SaveConfig();
-                YYTK::Log(CLR_GREEN, "[Encyclo] Unlocked lore article %d/%d for card '%s' (id=%d).",
+                Gml::Log(CLR_GREEN, "[Encyclo] Unlocked lore article %d/%d for card '%s' (id=%d).",
                           clamped, maxLore, def->name.c_str(), def->id);
             }
         }
@@ -769,7 +769,7 @@ void PostPatchEncycloRazdelOpenOther10(CInstance* /*self*/) {
             if (clamped != def->unlockedLoreCount) {
                 def->unlockedLoreCount = clamped;
                 if (!g_AutoTestBlockDiskWrites) SaveConfig();
-                YYTK::Log(CLR_GREEN, "[Encyclo] Unlocked lore article %d/%d for enemy '%s' (id=%d).",
+                Gml::Log(CLR_GREEN, "[Encyclo] Unlocked lore article %d/%d for enemy '%s' (id=%d).",
                           clamped, maxLore, def->name.c_str(), def->id);
             }
         }
@@ -777,8 +777,8 @@ void PostPatchEncycloRazdelOpenOther10(CInstance* /*self*/) {
 }
 
 RValue* __cdecl HookEncyclopediaDraw(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
-    int type = self ? YYTK::GetInstVar(self, "type").AsInt(-1) : -1;
-    int sel  = self ? YYTK::GetInstVar(self, "select").AsInt(-1) : -1;
+    int type = self ? Gml::GetInstVar(self, "type").AsInt(-1) : -1;
+    int sel  = self ? Gml::GetInstVar(self, "select").AsInt(-1) : -1;
 
     if (type == 0 && FindCustomCard(sel) != nullptr) {
         EnsureStatBuildCardListCoversCustomCards();
@@ -786,7 +786,7 @@ RValue* __cdecl HookEncyclopediaDraw(CInstance* self, CInstance* other, RValue* 
         ++g_EncycloCustomCardDrawCount;
         if (!g_LoggedDrawArgs) {
             g_LoggedDrawArgs = true;
-            YYTK::Log(CLR_AQUA, "[Encyclo] Delegating custom card id=%d to native ___encyclopedia_draw.", sel);
+            Gml::Log(CLR_AQUA, "[Encyclo] Delegating custom card id=%d to native ___encyclopedia_draw.", sel);
         }
     } else if (type == 1 && FindCustomEnemy(sel) != nullptr) {
         EnsureEnemyStatListsCoverCustomEnemies();
@@ -795,7 +795,7 @@ RValue* __cdecl HookEncyclopediaDraw(CInstance* self, CInstance* other, RValue* 
         ++g_EncycloCustomEnemyDrawCount;
         if (!g_LoggedDrawArgs) {
             g_LoggedDrawArgs = true;
-            YYTK::Log(CLR_AQUA, "[Encyclo] Delegating custom enemy id=%d to native ___encyclopedia_draw.", sel);
+            Gml::Log(CLR_AQUA, "[Encyclo] Delegating custom enemy id=%d to native ___encyclopedia_draw.", sel);
         }
     }
 
@@ -810,12 +810,12 @@ RValue* __cdecl HookEncyclopediaDraw(CInstance* self, CInstance* other, RValue* 
 }
 
 RValue* __cdecl HookEncyclopediaDrawEnemySprite(CInstance* self, CInstance* other, RValue* result, int argc, RValue** args) {
-    int obj = self ? YYTK::GetInstVar(self, "object_index").AsInt(-1) : -1;
+    int obj = self ? Gml::GetInstVar(self, "object_index").AsInt(-1) : -1;
     int eid = -1;
     if (obj == OBJ_O_CAMP_ENCYCLO_ENEMYSPRITE) {
-        eid = YYTK::GetInstVar(self, "enemy").AsInt(-1);
-    } else if (obj == OBJ_O_CAMP_ENCYCLO && YYTK::GetInstVar(self, "type").AsInt(-1) == 1) {
-        eid = YYTK::GetInstVar(self, "select").AsInt(-1);
+        eid = Gml::GetInstVar(self, "enemy").AsInt(-1);
+    } else if (obj == OBJ_O_CAMP_ENCYCLO && Gml::GetInstVar(self, "type").AsInt(-1) == 1) {
+        eid = Gml::GetInstVar(self, "select").AsInt(-1);
     }
 
     CustomEnemyDef* def = FindCustomEnemy(eid);
@@ -828,63 +828,63 @@ RValue* __cdecl HookEncyclopediaDrawEnemySprite(CInstance* self, CInstance* othe
         return OrigEncyclopediaDrawEnemySprite(self, other, result, argc, args);
     }
 
-    double sprList = YYTK::GetInstVar(self, "spr_list").AsDouble(-1.0);
-    int sprNum = YYTK::GetInstVar(self, "spr_num").AsInt(0);
+    double sprList = Gml::GetInstVar(self, "spr_list").AsDouble(-1.0);
+    int sprNum = Gml::GetInstVar(self, "spr_num").AsInt(0);
     int curSpr = def->idleSpr;
     if (DsListExists(sprList)) {
-        int sz = YYTK::CallBuiltin("ds_list_size", {RValue::FromDouble(sprList)}).AsInt(0);
+        int sz = Gml::CallBuiltin("ds_list_size", {RValue::FromDouble(sprList)}).AsInt(0);
         if (sz > 0) {
             int idx = std::max(0, std::min(sprNum, sz - 1));
-            curSpr = YYTK::CallBuiltin("ds_list_find_value", {
+            curSpr = Gml::CallBuiltin("ds_list_find_value", {
                 RValue::FromDouble(sprList),
                 RValue::FromDouble(static_cast<double>(idx))
             }).AsInt(def->idleSpr);
         }
     }
 
-    double imgIdx = YYTK::GetInstVar(self, "image_index").AsDouble(0.0);
-    double sxPos  = YYTK::GetInstVar(self, "x").AsDouble(0.0);
-    double syPos  = YYTK::GetInstVar(self, "y").AsDouble(0.0);
-    double ramx   = YYTK::GetInstVar(self, "ramx").AsDouble(0.0);
-    double alpha  = YYTK::GetInstVar(self, "image_alpha").AsDouble(1.0);
+    double imgIdx = Gml::GetInstVar(self, "image_index").AsDouble(0.0);
+    double sxPos  = Gml::GetInstVar(self, "x").AsDouble(0.0);
+    double syPos  = Gml::GetInstVar(self, "y").AsDouble(0.0);
+    double ramx   = Gml::GetInstVar(self, "ramx").AsDouble(0.0);
+    double alpha  = Gml::GetInstVar(self, "image_alpha").AsDouble(1.0);
 
-    int fw = YYTK::CallBuiltin("sprite_get_width",  {RValue::FromDouble(static_cast<double>(frameSpr))}).AsInt(0);
-    int fh = YYTK::CallBuiltin("sprite_get_height", {RValue::FromDouble(static_cast<double>(frameSpr))}).AsInt(0);
-    double idleOx = YYTK::CallBuiltin("sprite_get_xoffset", {RValue::FromDouble(static_cast<double>(def->idleSpr))}).AsDouble(0.0);
-    double idleOy = YYTK::CallBuiltin("sprite_get_yoffset", {RValue::FromDouble(static_cast<double>(def->idleSpr))}).AsDouble(0.0);
+    int fw = Gml::CallBuiltin("sprite_get_width",  {RValue::FromDouble(static_cast<double>(frameSpr))}).AsInt(0);
+    int fh = Gml::CallBuiltin("sprite_get_height", {RValue::FromDouble(static_cast<double>(frameSpr))}).AsInt(0);
+    double idleOx = Gml::CallBuiltin("sprite_get_xoffset", {RValue::FromDouble(static_cast<double>(def->idleSpr))}).AsDouble(0.0);
+    double idleOy = Gml::CallBuiltin("sprite_get_yoffset", {RValue::FromDouble(static_cast<double>(def->idleSpr))}).AsDouble(0.0);
     double boxX = (ramx > 0.0) ? (ramx + 5.0) : (sxPos - 60.0);
     double boxY = syPos;
 
     static bool s_LoggedCustomFrame = false;
     if (!s_LoggedCustomFrame) {
         s_LoggedCustomFrame = true;
-        YYTK::Log(CLR_AQUA,
+        Gml::Log(CLR_AQUA,
                   "[Encyclo] Custom frame draw obj=%d eid=%d pos=(%.1f,%.1f) ramx=%.1f idleOff=(%.1f,%.1f) box=(%.1f,%.1f) size=%dx%d curSpr=%d",
                   obj, eid, sxPos, syPos, ramx, idleOx, idleOy, boxX, boxY, fw, fh, curSpr);
     }
 
-    double prevCol = YYTK::CallBuiltin("draw_get_color", {}).AsDouble(16777215.0);
-    double prevAlp = YYTK::CallBuiltin("draw_get_alpha", {}).AsDouble(1.0);
-    YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(0.0)});
-    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(alpha)});
-    YYTK::CallBuiltin("draw_rectangle", {
+    double prevCol = Gml::CallBuiltin("draw_get_color", {}).AsDouble(16777215.0);
+    double prevAlp = Gml::CallBuiltin("draw_get_alpha", {}).AsDouble(1.0);
+    Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(0.0)});
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(alpha)});
+    Gml::CallBuiltin("draw_rectangle", {
         RValue::FromDouble(boxX),
         RValue::FromDouble(boxY),
         RValue::FromDouble(boxX + static_cast<double>(fw) - 1.0),
         RValue::FromDouble(boxY + static_cast<double>(fh) - 1.0),
         RValue::FromBool(false)
     });
-    YYTK::CallBuiltin("draw_set_color", {RValue::FromDouble(prevCol)});
-    YYTK::CallBuiltin("draw_set_alpha", {RValue::FromDouble(prevAlp)});
+    Gml::CallBuiltin("draw_set_color", {RValue::FromDouble(prevCol)});
+    Gml::CallBuiltin("draw_set_alpha", {RValue::FromDouble(prevAlp)});
 
-    int cw = YYTK::CallBuiltin("sprite_get_width",  {RValue::FromDouble(static_cast<double>(curSpr))}).AsInt(fw);
-    int ch = YYTK::CallBuiltin("sprite_get_height", {RValue::FromDouble(static_cast<double>(curSpr))}).AsInt(fh);
-    double cox = YYTK::CallBuiltin("sprite_get_xoffset", {RValue::FromDouble(static_cast<double>(curSpr))}).AsDouble(0.0);
-    double coy = YYTK::CallBuiltin("sprite_get_yoffset", {RValue::FromDouble(static_cast<double>(curSpr))}).AsDouble(0.0);
+    int cw = Gml::CallBuiltin("sprite_get_width",  {RValue::FromDouble(static_cast<double>(curSpr))}).AsInt(fw);
+    int ch = Gml::CallBuiltin("sprite_get_height", {RValue::FromDouble(static_cast<double>(curSpr))}).AsInt(fh);
+    double cox = Gml::CallBuiltin("sprite_get_xoffset", {RValue::FromDouble(static_cast<double>(curSpr))}).AsDouble(0.0);
+    double coy = Gml::CallBuiltin("sprite_get_yoffset", {RValue::FromDouble(static_cast<double>(curSpr))}).AsDouble(0.0);
     double drawX = boxX + std::floor((static_cast<double>(fw) - static_cast<double>(cw)) * 0.5) + (static_cast<double>(cw) - cox);
     double drawY = boxY + std::floor((static_cast<double>(fh) - static_cast<double>(ch)) * 0.5) + coy;
 
-    YYTK::CallBuiltin("draw_sprite_ext", {
+    Gml::CallBuiltin("draw_sprite_ext", {
         RValue::FromDouble(static_cast<double>(curSpr)),
         RValue::FromDouble(imgIdx),
         RValue::FromDouble(drawX),
@@ -896,7 +896,7 @@ RValue* __cdecl HookEncyclopediaDrawEnemySprite(CInstance* self, CInstance* othe
         RValue::FromDouble(alpha)
     });
 
-    YYTK::CallBuiltin("draw_sprite_ext", {
+    Gml::CallBuiltin("draw_sprite_ext", {
         RValue::FromDouble(static_cast<double>(frameSpr)),
         RValue::FromDouble(0.0),
         RValue::FromDouble(boxX),
