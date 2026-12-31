@@ -50,6 +50,7 @@ Optional Deck Menu width setting: edit `cards_per_row` (6 to 9) under `[DeckMenu
 - [Session 5 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%205.md): Animated map tiles, resource drops, adjacency transforms, radius auras, battle-joining, named/custom audio, native Encyclopedia/Bestiary integration, `pedia_seen` fix, and native custom dialogues with custom speakers.
 - [Session 6 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%206.md): Wandering Hut prototype, coin-flip bystander encounter, hover glow and `0xC00000FD` fixes, and native `CARD PACKS` modal.
 - [Session 7 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%207.md): Roused Hut balance, Hag dialogues and Bestiary entries, large-enemy Bestiary container, pack icons, `example_pack` cleanup, `DevTools` split, and `v1.0` releases.
+- [Session 8 Log](temp/LOOP%20HERO%20MODDING%20-%20SESSION%208.md): Unused `crone_attack` cleanup, `sam-k0` PR #1 review and Steam `1.155` autotest, YYTK SDK and Epic `1.154` pattern-scan integration, `Assets\naym.loophero.customcard` migration, and `v1.1` releases.
 
 ***
 
